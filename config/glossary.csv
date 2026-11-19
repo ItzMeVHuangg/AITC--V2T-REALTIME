@@ -1,0 +1,23 @@
+# English → Vietnamese medical glossary.
+# Columns: en,vi
+# Use | to list alternatives: English variants that may be spoken, or Vietnamese variants that are acceptable.
+# The FIRST Vietnamese variant is the one the translator is told to use.
+# Have a Vietnamese doctor review this list before the meeting.
+en,vi
+neurosurgery,phẫu thuật thần kinh
+neurosurgeon|neurosurgeons,bác sĩ phẫu thuật thần kinh
+nervous system,hệ thần kinh
+spinal cord,tủy sống
+spine,cột sống
+peripheral nerves|peripheral nerve,dây thần kinh ngoại biên|thần kinh ngoại biên
+herniated disc|disc herniation|herniated disk,thoát vị đĩa đệm
+minimally invasive,xâm lấn tối thiểu
+incision|incisions,đường rạch|vết rạch
+microscope|microscopes,kính hiển vi
+neuronavigation,định vị thần kinh|neuronavigation
+tumor|tumors|tumour|tumours,khối u|u
+aneurysm|aneurysms,phình mạch|túi phình
+blood vessel|blood vessels,mạch máu
+decompression,giải ép
+healthy tissue,mô lành
+diagnosis|diagnose,chẩn đoán

@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>V2T Control</title>
+<style>
+  :root {
+    --bg: #f6f8fa; --panel: #ffffff; --text: #1f2328; --muted: #656d76; --border: #d0d7de;
+    --accent: #0969da; --ok: #1a7f37; --warn: #9a6700; --bad: #cf222e; --meter-bg: #eaeef2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0d1117; --panel: #161b22; --text: #e6edf3; --muted: #8b949e; --border: #30363d;
+      --accent: #58a6ff; --ok: #3fb950; --warn: #d29922; --bad: #f85149; --meter-bg: #21262d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; font-size: 15px; }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 20px 16px 40px; }
+  h1 { font-size: 1.3rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin-bottom: 18px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  .card h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+  .big { font-size: 1.6rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .small { color: var(--muted); font-size: 0.85rem; margin-top: 4px; word-break: break-word; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  .meter { height: 14px; background: var(--meter-bg); border-radius: 7px; overflow: hidden; margin-top: 8px; }
+  .meter > div { height: 100%; width: 0; background: var(--ok); transition: width .15s; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
+  button { font: inherit; padding: 10px 18px; border-radius: 8px; border: 1px solid var(--border);
+           background: var(--panel); color: var(--text); cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  .qr { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .qr img { width: 160px; height: 160px; background: #fff; border-radius: 8px; }
+  a { color: var(--accent); }
+  #msg { min-height: 1.2em; color: var(--muted); }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  td { padding: 3px 0; } td:last-child { text-align: right; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>V2T-REALTIME control</h1>
+  <div class="sub">Operator page. Only works on the computer running the app.</div>
+
+  <div class="actions">
+    <button id="pause" class="primary">Pause</button>
+    <button id="reload">Reload glossary &amp; key terms</button>
+    <a href="/" target="_blank"><button>Open display page</button></a>
+    <span id="msg"></span>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Speech recognition</h2>
+      <div class="big" id="asr">–</div>
+      <div class="small" id="asrDetail"></div>
+      <div class="meter"><div id="level"></div></div>
+      <div class="small" id="source"></div>
+    </div>
+    <div class="card">
+      <h2>Translation</h2>
+      <div class="big" id="latency">–</div>
+      <div class="small" id="model"></div>
+      <div class="small" id="queue"></div>
+    </div>
+    <div class="card">
+      <h2>Quality checks</h2>
+      <div class="big" id="flagged">0</div>
+      <div class="small">segments with a missing glossary term</div>
+      <div class="small" id="errors"></div>
+    </div>
+    <div class="card">
+      <h2>Estimated cost (this session)</h2>
+      <div class="big" id="vnd">0 ₫</div>
+      <table class="small">
+        <tr><td>Speech recognition</td><td id="costSpeech">$0</td></tr>
+        <tr><td>Translation</td><td id="costTr">$0</td></tr>
+        <tr><td>Audio sent</td><td id="minutes">0 min</td></tr>
+        <tr><td>Cached prompt tokens</td><td id="cache">0</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:12px">
+    <h2>For doctors: open on a phone or the projector</h2>
+    <div class="qr">
+      <img src="/api/qr.svg" alt="QR code for the display page">
+      <div>
+        <div class="big" id="url" style="font-size:1.2rem">…</div>
+        <div class="small">Phones must be on the same Wi-Fi network as this computer.</div>
+        <div class="small" id="clients"></div>
+        <div class="small" id="uptime"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  let paused = false;
+
+  fetch("/api/display-url").then(r => r.json()).then(d => { $("url").textContent = d.url; });
+
+  async function post(path, label) {
+    $("msg").textContent = label + "…";
+    try {
+      const r = await fetch(path, { method: "POST" });
+      const d = await r.json();
+      $("msg").textContent = r.ok ? label + " ✓ " + (d.glossary !== undefined ? `(${d.glossary} glossary terms, ${d.keyterms} key terms)` : "") : "Failed: " + (d.detail || r.status);
+    } catch (e) { $("msg").textContent = "Failed: " + e; }
+  }
+  $("pause").onclick = () => post(paused ? "/api/resume" : "/api/pause", paused ? "Resumed" : "Paused");
+  $("reload").onclick = () => post("/api/reload", "Reloaded");
+
+  const fmtTime = (s) => `${Math.floor(s / 3600)}h ${String(Math.floor(s / 60) % 60).padStart(2, "0")}m`;
+
+  function render(s) {
+    paused = s.paused;
+    $("pause").textContent = paused ? "Resume" : "Pause";
+    const asr = $("asr");
+    asr.textContent = s.paused ? "paused" : s.asr_state;
+    asr.className = "big " + (s.paused ? "warn" : s.asr_state === "connected" ? "ok" : s.asr_state === "error" ? "bad" : "warn");
+    $("asrDetail").textContent = s.asr_detail || "";
+    const pct = Math.max(0, Math.min(100, (s.level_db + 60) / 60 * 100));
+    $("level").style.width = pct + "%";
+    $("source").textContent = `Input: ${s.source}${s.dropped_audio_chunks ? ` · dropped audio chunks: ${s.dropped_audio_chunks}` : ""}`;
+    $("latency").textContent = s.avg_latency_ms != null ? (s.avg_latency_ms / 1000).toFixed(1) + " s" : "–";
+    $("model").textContent = `${s.model} · first word ${s.avg_first_token_ms != null ? (s.avg_first_token_ms / 1000).toFixed(2) + " s" : "–"} · ${s.segments} segments` + (s.drafts != null ? ` · ${s.drafts} live drafts` : "");
+    $("queue").textContent = s.queue ? `Waiting to translate: ${s.queue}` : "";
+    $("flagged").textContent = s.flagged;
+    $("errors").textContent = s.errors ? `Errors: ${s.errors} · last: ${s.last_error}` : "No errors";
+    $("vnd").textContent = s.cost_vnd.toLocaleString("vi-VN") + " ₫";
+    $("costSpeech").textContent = "$" + s.cost_usd.speech.toFixed(3);
+    $("costTr").textContent = "$" + s.cost_usd.translation.toFixed(3);
+    $("minutes").textContent = s.audio_minutes + " min";
+    $("cache").textContent = s.tokens.cache_read.toLocaleString();
+    $("clients").textContent = `Pages open: ${s.clients}`;
+    $("uptime").textContent = `Running for ${fmtTime(s.uptime_s)} · glossary ${s.glossary_terms} · key terms ${s.keyterms}`;
+  }
+
+  let delay = 500;
+  function connect() {
+    const ws = new WebSocket(`ws://${location.host}/ws`);
+    ws.onopen = () => { delay = 500; };
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.type === "status") render(m);
+      else if (m.type === "snapshot" && m.status && m.status.model) render(m.status);
+    };
+    ws.onclose = () => { $("asr").textContent = "server offline"; $("asr").className = "big bad"; setTimeout(connect, delay); delay = Math.min(delay * 2, 5000); };
+  }
+  connect();
+})();
+</script>
+</body>
+</html>

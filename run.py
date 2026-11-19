@@ -1,0 +1,241 @@
+"""V2T-REALTIME: real-time English speech → Vietnamese text for medical meetings.
+
+Live use:
+  python run.py --list-devices              # show audio inputs
+  python run.py --device 3                  # live: capture from input device #3
+  python run.py --demo                      # no API keys: scripted 5-minute talk, prepared translations
+
+5-minute real-API measurement:
+  python run.py --print-script > reading_script.txt   # the text to read aloud
+  python run.py --record talk.wav --device 3          # record someone reading it (Ctrl+C to stop)
+  python run.py --wav talk.wav --measure              # run it through the real APIs, then write a report
+
+Other:
+  python run.py --wav talk.wav              # rehearsal: play a WAV file as if it were live
+  python run.py --translate "Text to test"  # translate one sentence with Claude and exit
+  python run.py --report transcripts/session_X.jsonl --reference demo   # rebuild a report
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import logging
+import os
+import sys
+from pathlib import Path
+
+from v2t.config import Settings
+
+
+def use_utf8_console() -> None:
+    # Windows consoles default to a code page that can't print Vietnamese.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
+def setup_logging(verbose: bool) -> None:
+    logging.basicConfig(
+        level=logging.DEBUG if verbose else logging.INFO,
+        format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+        datefmt="%H:%M:%S",
+    )
+    for noisy in ("httpx", "httpx2", "websockets", "uvicorn.access"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+
+
+def parse_device(value: str | None):
+    return int(value) if value and value.isdigit() else value
+
+
+def cmd_list_devices() -> None:
+    from v2t.audio import list_input_devices
+
+    print("Audio input devices (use the number with --device):\n")
+    for d in list_input_devices():
+        print(f"  [{d['index']:>2}] {d['name']}  ({d['hostapi']}, {d['sample_rate']} Hz)")
+    print("\nTip: to capture the computer's own sound (online meeting), choose 'Stereo Mix'"
+          " or a virtual audio cable such as VB-CABLE Output.")
+
+
+def cmd_print_script() -> None:
+    from v2t.demo_script import DEMO_SCRIPT
+
+    print("Read this aloud at a normal lecture pace (about 5 minutes). Pause briefly between paragraphs.\n")
+    for i, (en, _) in enumerate(DEMO_SCRIPT):
+        print(en, end="\n\n" if i % 4 == 3 else " ")
+    print()
+
+
+def cmd_record(path: Path, device, seconds: float | None) -> int:
+    from v2t.audio import record_wav
+
+    print(f"Recording to {path}. Read the script now. Press Ctrl+C to stop"
+          + (f" (stops by itself after {seconds:.0f} s)." if seconds else "."))
+    duration = record_wav(path, device, seconds)
+    print(f"Saved {duration / 60:.1f} min to {path}")
+    print(f"Next: python run.py --wav {path} --measure")
+    return 0
+
+
+def cmd_report(settings: Settings, jsonl: Path, reference: str | None) -> int:
+    from v2t.glossary import load_glossary, load_keyterms
+    from v2t.report import write_report
+
+    terms = load_glossary(settings.glossary_path)
+    keyterms = load_keyterms(settings.keyterms_path, terms)
+    out, m = write_report(jsonl, terms, keyterms, reference, settings.usd_to_vnd)
+    print_summary(out, m)
+    return 0
+
+
+def print_summary(path: Path, m: dict) -> None:
+    def s(ms):
+        return "–" if ms is None else f"{ms / 1000:.2f} s"
+
+    print("\n================ MEASUREMENT ================")
+    print(f"Audio:                     {m['audio_seconds'] / 60:.1f} min, {m['segments']} segments")
+    if "wer" in m:
+        n = len(m["term_found"]) + len(m["term_missed"])
+        print(f"Speech recognition:        {100 - m['wer'] * 100:.1f}% word accuracy (WER {m['wer'] * 100:.1f}%)")
+        print(f"Medical terms recognised:  {len(m['term_found'])} / {n}"
+              + (f"   missed: {', '.join(m['term_missed'])}" if m["term_missed"] else ""))
+    print(f"Vietnamese appears after:  {s(m['shown_after_phrase_median_ms'])} median,"
+          f" {s(m['shown_after_phrase_p90_ms'])} p90 (after the phrase is recognised)")
+    print(f"Glossary warnings:         {m['glossary_flagged_segments']}    errors: {m['errors']}")
+    print(f"Cost of this run:          ${m['cost_usd']:.3f} ≈ {m['cost_vnd']:,} VND"
+          + (f"   (≈ ${m['cost_per_hour_usd']:.2f}/hour)" if m.get("cost_per_hour_usd") else ""))
+    print(f"Full report:               {path}")
+    print("=============================================\n")
+
+
+async def cmd_translate(settings: Settings, text: str) -> int:
+    from v2t.glossary import load_glossary, missing_terms
+    from v2t.translator import make_translator
+
+    terms = load_glossary(settings.glossary_path)
+    tr = make_translator(settings, terms)
+
+    async def on_delta(t: str) -> None:
+        print(t, end="", flush=True)
+
+    print(f"Translator: {settings.translator} · model: {tr.model}\nEN: {text}\nVI: ", end="", flush=True)
+    result = await tr.translate(text, on_delta)
+    print()
+    if result.error:
+        print(f"ERROR: {result.error}")
+        return 1
+    if result.refused:
+        print("Translation declined.")
+        return 1
+    flags = [t.main_en for t in missing_terms(text, result.vietnamese, terms)]
+    u = tr.usage
+    print(f"\nFirst word after {result.first_token_ms} ms, done after {result.latency_ms} ms"
+          f" | tokens in={u.input_tokens} out={u.output_tokens} cache_read={u.cache_read_tokens}"
+          f" cache_write={u.cache_write_tokens} | cost ${u.cost_usd:.5f}")
+    if flags:
+        print(f"Glossary check: missing Vietnamese term for {flags}")
+    return 0
+
+
+def main() -> int:
+    use_utf8_console()
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    src = parser.add_mutually_exclusive_group()
+    src.add_argument("--device", help="input device number or name (default: system default input)")
+    src.add_argument("--wav", type=Path, help="play a 16-bit WAV file in real time instead of live audio")
+    src.add_argument("--demo", action="store_true", help="scripted talk + prepared translations, no API keys")
+    parser.add_argument("--loop", action="store_true", help="with --wav: repeat the file forever")
+    parser.add_argument("--measure", action="store_true",
+                        help="with --wav: stop when the file ends and write a measurement report")
+    parser.add_argument("--reference", default=None,
+                        help='script read aloud, for accuracy: "demo" (built-in script) or a .txt file. '
+                             'Default with --measure: demo')
+    parser.add_argument("--no-reference", action="store_true", help="with --measure: skip accuracy vs. a script")
+    parser.add_argument("--record", type=Path, metavar="OUT.wav", help="record an input device to a WAV file")
+    parser.add_argument("--seconds", type=float, help="with --record: stop after this many seconds")
+    parser.add_argument("--report", type=Path, metavar="SESSION.jsonl", help="rebuild the report for a session")
+    parser.add_argument("--print-script", action="store_true", help="print the 5-minute script to read aloud")
+    parser.add_argument("--list-devices", action="store_true", help="list audio input devices and exit")
+    parser.add_argument("--translate", metavar="TEXT", help="translate one English text with Claude and exit")
+    parser.add_argument("--port", type=int, help="web server port (default from .env, 8000)")
+    parser.add_argument("--host", help="web server host (default 0.0.0.0 = reachable on the LAN)")
+    parser.add_argument("-v", "--verbose", action="store_true")
+    args = parser.parse_args()
+
+    setup_logging(args.verbose)
+    settings = Settings.from_env()
+    if args.port:
+        settings.port = args.port
+    if args.host:
+        settings.host = args.host
+    reference = None if args.no_reference else (args.reference or ("demo" if args.measure else None))
+
+    if args.list_devices:
+        cmd_list_devices()
+        return 0
+    if args.print_script:
+        cmd_print_script()
+        return 0
+    if args.record:
+        return cmd_record(args.record, parse_device(args.device), args.seconds)
+    if args.report:
+        return cmd_report(settings, args.report, args.reference)
+    if args.translate:
+        return asyncio.run(cmd_translate(settings, args.translate))
+    if args.measure and not args.wav:
+        parser.error("--measure needs --wav FILE (record one with --record)")
+
+    source = None
+    if not args.demo:
+        if not settings.deepgram_api_key:
+            print("DEEPGRAM_API_KEY is missing. Copy .env.example to .env and fill it in (or use --demo).")
+            return 2
+        if settings.translator == "gemini" and not settings.gemini_api_key:
+            print("GEMINI_API_KEY is missing in .env (TRANSLATOR=gemini).")
+            return 2
+        if settings.translator == "claude" and not os.getenv("ANTHROPIC_API_KEY"):
+            print("Warning: ANTHROPIC_API_KEY is not set in .env; translation will fail unless another"
+                  " Anthropic credential is configured. To test for free, set TRANSLATOR=gemini.")
+        from v2t.audio import DeviceSource, WavFileSource
+
+        if args.wav:
+            source = WavFileSource(args.wav, loop=args.loop and not args.measure)
+        else:
+            source = DeviceSource(parse_device(args.device))
+
+    import uvicorn
+
+    from v2t.pipeline import Pipeline
+    from v2t.server import create_app
+
+    holder: dict = {}
+
+    def make_pipeline(hub):
+        pipeline = Pipeline(settings, hub, source=source, demo=args.demo)
+        if args.measure:
+            source.on_end = pipeline.source_ended
+            pipeline.on_finished = lambda: setattr(holder["server"], "should_exit", True)
+        holder["pipeline"] = pipeline
+        return pipeline
+
+    app = create_app(make_pipeline, settings.port)
+    server = uvicorn.Server(uvicorn.Config(app, host=settings.host, port=settings.port,
+                                           log_level="warning", ws_ping_interval=20))
+    holder["server"] = server
+    server.run()
+
+    if args.measure and "pipeline" in holder:
+        jsonl = holder["pipeline"].writer.jsonl_path
+        if jsonl.exists() and jsonl.stat().st_size > 0:
+            return cmd_report(settings, jsonl, reference)
+        print("No segments were produced. Check the console messages above (API keys, audio file).")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

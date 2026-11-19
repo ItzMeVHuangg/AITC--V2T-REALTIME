@@ -1,0 +1,12 @@
+# Extra English terms to boost in speech recognition (one per line).
+# Every English term in glossary.csv is boosted automatically. Add here only terms that are
+# NOT in the glossary: speaker names, drug names, device names, rare procedures, acronyms.
+# Deepgram allows about 500 tokens of key terms in total. Focus on the 20-50 most important.
+# Update this per session from the speaker's slides, then press "Reload terms".
+neurosurgical
+craniotomy
+laminectomy
+discectomy
+glioblastoma
+meningioma
+subarachnoid hemorrhage
