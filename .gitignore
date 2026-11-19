@@ -6,3 +6,6 @@ __pycache__/
 transcripts/
 *.wav
 .env.backup
+logs/
+screentesting/
+*.mp4

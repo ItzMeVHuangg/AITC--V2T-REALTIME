@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from collections import deque
 
@@ -19,11 +20,33 @@ from .translator import DemoTranslator, Translator, make_translator
 log = logging.getLogger(__name__)
 
 DEEPGRAM_USD_PER_MIN = 0.0077  # Nova-3 Medical streaming list price (approximate)
-MAX_MERGED_WORDS = 60  # when translation falls behind, merge waiting phrases up to this size
+MAX_MERGED_WORDS = 30  # when translation falls behind, merge waiting phrases up to this size
+# Continuous speech: Deepgram may keep everything as interim text for a long time. Ask it to
+# finalize once the interim text holds a finished sentence (and enough words) or gets long.
+FORCE_FINAL_MIN_WORDS = 8
+FORCE_FINAL_MAX_WORDS = 14
+FORCE_FINAL_MIN_GAP_S = 1.5
+INNER_SENTENCE_END = re.compile(r"[.?!]\s+\S")
 DRAFT_MIN_WORDS = 3  # start drafting once the unfinished phrase has this many words
 DRAFT_MIN_NEW_WORDS = 2  # re-draft when at least this many new words were spoken
 DRAFT_COOLDOWN_S = 20  # pause drafts this long after an error (e.g. free-tier rate limit)
+DRAFT_MAX_LATENCY_MS = 2500  # skip drafts while final translations take longer than this to start
+MAX_PARALLEL = 3  # translations allowed to run at the same time
+DISPLAY_STYLES = ("paragraph", "lines")
+LATE_RETRY_S = 2.5  # one extra try for a final translation that failed because the service was busy
+DRAFT_MAX_INTERVAL_S = 6.0  # slowest draft rate after repeated rate-limit errors
+SPEAKING_DBFS = -45.0  # audio louder than this counts as "someone is speaking" (control page banner)
 
+
+
+def _is_temporary(error: str) -> bool:
+    e = error.lower()
+    return _is_rate_limit(error) or "network" in e or " 50" in e or "overload" in e or "high demand" in e
+
+
+def _is_rate_limit(error: str) -> bool:
+    e = error.lower()
+    return "rate limit" in e or "quota" in e or "429" in e
 
 class Pipeline:
     def __init__(self, settings: Settings, hub: Hub, source=None, demo: bool = False) -> None:
@@ -58,7 +81,8 @@ class Pipeline:
         self.writer = TranscriptWriter(settings.transcripts_dir)
         self._queue: asyncio.Queue[tuple[str, float]] = asyncio.Queue()  # (text, time queued)
         self._tasks: list[asyncio.Task] = []
-        self._busy = False
+        self._inflight = 0  # translations currently running
+        self._running: set[asyncio.Task] = set()
         self.on_finished = None  # called after a WAV file has been fully processed (measure mode)
 
         # Live draft: provisional translation of the phrase that is still being spoken.
@@ -68,10 +92,13 @@ class Pipeline:
         self._last_draft_en = ""
         self._last_draft_at = 0.0
         self._draft_cooldown_until = 0.0
+        self._draft_interval = settings.draft_interval_ms / 1000  # grows after rate-limit errors
         self.draft_count = 0
         self.draft_cost_usd = 0.0
 
         self.paused = False
+        self.show_english = settings.show_english
+        self.display_style = settings.display_style if settings.display_style in DISPLAY_STYLES else "paragraph"
         self.started_at = time.monotonic()
         self.seg_id = 0
         self.level_db = -90.0
@@ -82,6 +109,8 @@ class Pipeline:
         self.last_error = ""
         self._latencies: deque[int] = deque(maxlen=20)
         self._first_tokens: deque[int] = deque(maxlen=20)
+        self._last_force_final = 0.0
+        self.forced_finals = 0
 
     # ---------- lifecycle ----------
 
@@ -102,9 +131,10 @@ class Pipeline:
         if self.source is not None:
             await self.source.stop()
         await self.asr.stop()
-        for t in self._tasks:
+        tasks = [*self._tasks, *self._running]
+        for t in tasks:
             t.cancel()
-        await asyncio.gather(*self._tasks, return_exceptions=True)
+        await asyncio.gather(*tasks, return_exceptions=True)
         self.writer.close()
 
     async def pause(self) -> None:
@@ -123,6 +153,18 @@ class Pipeline:
         self.paused = False
         await self.asr.resume()
         log.info("Resumed")
+
+    async def set_show_english(self, show: bool) -> None:
+        """Show or hide the English original on every open display page."""
+        self.show_english = show
+        log.info("English original on display: %s", "shown" if show else "hidden")
+        await self._push_status()
+
+    async def set_display_style(self, style: str) -> None:
+        """'paragraph' (flowing text) or 'lines' (one line per phrase) on every open display page."""
+        self.display_style = style
+        log.info("Display style: %s", style)
+        await self._push_status()
 
     async def reload_terms(self) -> dict:
         self.terms = load_glossary(self.settings.glossary_path)
@@ -144,7 +186,21 @@ class Pipeline:
     async def _on_asr_state(self, state: str, detail: str) -> None:
         self.asr_detail = detail
         log.info("Speech recognition: %s %s", state, detail)
+        if state == "connected" and not self.paused:
+            log.info("=========== READY: speak now ===========")
         await self._push_status()
+
+    def phase(self) -> str:
+        """One word for the operator: what the app is doing right now."""
+        if self.paused:
+            return "paused"
+        state = self.asr.state
+        if state == "error":
+            return "error"
+        if state != "connected":
+            return "connecting"
+        speaking = self.level_db > SPEAKING_DBFS and time.monotonic() - self._last_audio_at < 1.0
+        return "listening" if speaking else "ready"
 
     async def _on_asr_message(self, data: dict) -> None:
         kind = data.get("type")
@@ -156,9 +212,23 @@ class Pipeline:
             )
             self._enqueue(segments)
             await self.hub.interim(self.segmenter.preview())
+            if not data.get("is_final"):
+                self._maybe_force_final(transcript)
         elif kind == "UtteranceEnd":
             self._enqueue(self.segmenter.on_utterance_end())
             await self.hub.interim(self.segmenter.preview())
+
+    def _maybe_force_final(self, interim: str) -> None:
+        """Ask Deepgram to finalize now if the speaker keeps talking past a sentence end."""
+        now = time.monotonic()
+        if now - self._last_force_final < FORCE_FINAL_MIN_GAP_S:
+            return
+        words = len(interim.split())
+        finished_sentence_inside = words >= FORCE_FINAL_MIN_WORDS and INNER_SENTENCE_END.search(interim)
+        if finished_sentence_inside or words >= FORCE_FINAL_MAX_WORDS:
+            self._last_force_final = now
+            self.forced_finals += 1
+            asyncio.get_running_loop().create_task(self.asr.finalize())
 
     def _enqueue(self, segments: list[str]) -> None:
         now = time.monotonic()
@@ -209,39 +279,66 @@ class Pipeline:
 
     # ---------- translation ----------
 
+    @property
+    def _busy(self) -> bool:
+        return self._inflight > 0
+
     async def _translate_worker(self) -> None:
+        """Start translations in speaking order, up to MAX_PARALLEL at once.
+
+        Lines are added to the display in order when they start, so a phrase that finishes
+        translating early still appears in the right place.
+        """
+        slots = asyncio.Semaphore(MAX_PARALLEL)
+        running = self._running
         while True:
             segment, queued_at = await self._queue.get()
-            self._busy = True
-            # If translation fell behind, merge waiting phrases so we catch up.
-            while not self._queue.empty() and len(segment.split()) < MAX_MERGED_WORDS:
+            all_busy = slots.locked()
+            await slots.acquire()
+            # Only if every slot was busy (we fell behind): merge waiting phrases to catch up.
+            while all_busy and not self._queue.empty() and len(segment.split()) < MAX_MERGED_WORDS:
                 more, _ = self._queue.get_nowait()
                 segment = f"{segment} {more}"
-            try:
-                await self._translate_one(segment, queued_at)
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                log.exception("Translation step failed")
-            finally:
-                self._busy = False
+            self._inflight += 1
+            self.seg_id += 1
+            sid = self.seg_id
+            # The final translation takes over from the draft of this phrase.
+            self._draft_gen += 1
+            self._last_draft_en = ""
+            draft_vi = self.hub.current_draft
+            await self.hub.draft("")
+            await self.hub.segment_start(sid, segment, placeholder=draft_vi)
+            task = asyncio.create_task(self._translate_one(sid, segment, queued_at, draft_vi),
+                                       name=f"translate-{sid}")
+            running.add(task)
 
-    async def _translate_one(self, segment: str, queued_at: float) -> None:
+            def done(t: asyncio.Task) -> None:
+                running.discard(t)
+                self._inflight -= 1
+                slots.release()
+                if not t.cancelled() and t.exception():
+                    log.error("Translation step failed", exc_info=t.exception())
+
+            task.add_done_callback(done)
+
+    async def _translate_one(self, sid: int, segment: str, queued_at: float, draft_vi: str = "") -> None:
         wait_ms = int((time.monotonic() - queued_at) * 1000)
-        self.seg_id += 1
-        sid = self.seg_id
-        # The final translation takes over from the draft of this phrase.
-        self._draft_gen += 1
-        self._last_draft_en = ""
-        await self.hub.draft("")
-        await self.hub.segment_start(sid, segment)
 
         async def on_delta(text: str) -> None:
             await self.hub.segment_delta(sid, text)
 
         result = await self.translator.translate(segment, on_delta)
+        if result.error and not result.vietnamese and _is_temporary(result.error):
+            # Busy/overloaded service: one more try a little later. The line keeps its place on screen.
+            log.info("Segment %d: %s; retrying in %.1fs", sid, result.error, LATE_RETRY_S)
+            await asyncio.sleep(LATE_RETRY_S)
+            result = await self.translator.translate(segment, on_delta)
 
         error = result.error
+        if error and draft_vi and not result.vietnamese:
+            # Final translation failed (e.g. quota): keep the live draft rather than a gap.
+            log.warning("Segment %d: final translation failed (%s); showing the draft instead", sid, error)
+            result.vietnamese, error = draft_vi, None
         if result.refused:
             error = "Không dịch được đoạn này (bị từ chối) / translation declined"
         flags: list[str] = []
@@ -256,6 +353,8 @@ class Pipeline:
         if error:
             self.errors += 1
             self.last_error = error
+        if result.error and _is_rate_limit(result.error):
+            self._slow_down_drafts(result.error)  # finals come first: drafts give up their share
 
         await self.hub.segment_done(sid, result.vietnamese, flags, error)
         self.writer.write(
@@ -271,15 +370,25 @@ class Pipeline:
 
     # ---------- live draft ----------
 
+    def _slow_down_drafts(self, reason: str) -> None:
+        """After a rate-limit error: pause drafts and halve how often they are requested (max 6 s)."""
+        self._draft_interval = min(self._draft_interval * 2, DRAFT_MAX_INTERVAL_S)
+        self._draft_cooldown_until = time.monotonic() + DRAFT_COOLDOWN_S
+        log.info("Live draft paused for %ds and slowed to every %.1fs: %s",
+                 DRAFT_COOLDOWN_S, self._draft_interval, reason)
+
     async def _draft_loop(self) -> None:
-        interval = self.settings.draft_interval_ms / 1000
         while True:
             await asyncio.sleep(0.2)
+            interval = self._draft_interval
             now = time.monotonic()
             if self.paused or now < self._draft_cooldown_until or now - self._last_draft_at < interval:
                 continue
             if self._draft_task is not None and not self._draft_task.done():
                 continue  # one draft at a time
+            slow = self._first_tokens and sum(self._first_tokens) / len(self._first_tokens) > DRAFT_MAX_LATENCY_MS
+            if slow or self._inflight >= MAX_PARALLEL:
+                continue  # the service is slow or busy: drafts would arrive too late and only add load
             text = self.segmenter.preview()
             words = len(text.split())
             if words < DRAFT_MIN_WORDS or text == self._last_draft_en:
@@ -307,8 +416,11 @@ class Pipeline:
         self.draft_cost_usd += result.cost_usd
         if result.error:
             # Never let drafts compete with final translations for a rate limit.
-            self._draft_cooldown_until = time.monotonic() + DRAFT_COOLDOWN_S
-            log.info("Live draft paused for %ds: %s", DRAFT_COOLDOWN_S, result.error)
+            if _is_rate_limit(result.error):
+                self._slow_down_drafts(result.error)
+            else:
+                self._draft_cooldown_until = time.monotonic() + DRAFT_COOLDOWN_S
+                log.info("Live draft paused for %ds: %s", DRAFT_COOLDOWN_S, result.error)
             return
         if gen == self._draft_gen and result.vietnamese and self.segmenter.preview():
             await self.hub.draft(result.vietnamese)
@@ -340,7 +452,10 @@ class Pipeline:
 
         return {
             "demo": self.demo,
+            "phase": self.phase(),
             "paused": self.paused,
+            "show_english": self.show_english,
+            "display_style": self.display_style,
             "asr_state": self.asr.state,
             "asr_detail": self.asr_detail,
             "source": getattr(self.source, "name", "demo"),
@@ -348,6 +463,7 @@ class Pipeline:
             "model": self.translator.model,
             "segments": self.seg_id,
             "drafts": self.draft_count if self.live_draft else None,
+            "forced_finals": self.forced_finals,
             "queue": self._queue.qsize(),
             "avg_latency_ms": avg(self._latencies),
             "avg_first_token_ms": avg(self._first_tokens),

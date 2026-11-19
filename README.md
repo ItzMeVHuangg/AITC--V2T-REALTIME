@@ -182,6 +182,9 @@ Every segment is saved immediately to `transcripts/session_<date>_<time>.txt` (r
 | `MAX_SEGMENT_WORDS` | `28` | Forces a translation when a speaker talks without pausing |
 | `CONTEXT_SEGMENTS` | `3` | Previous segments sent as context. Keeps request size, and so cost and speed, constant all day |
 | `DEEPGRAM_MODEL` | `nova-3-medical` | Change to `nova-3` if the medical model is unavailable on your account |
+| `SHOW_ENGLISH` | `true` | `false` shows Vietnamese only. Can also be switched live with the **English: on/off** button on the control page, for every open display |
+| `LIVE_DRAFT` / `DRAFT_INTERVAL_MS` | `true` / `1200` | Provisional translation while the speaker is still talking; see `.env.example` |
+| `HOLD_INCOMPLETE_MS` | `2000` | How long to wait for an unfinished sentence before translating it anyway |
 
 Costs on the control page are **estimates** based on list prices in [v2t/translator.py](v2t/translator.py) and [v2t/pipeline.py](v2t/pipeline.py). Check the real usage in the Deepgram and Anthropic dashboards.
 

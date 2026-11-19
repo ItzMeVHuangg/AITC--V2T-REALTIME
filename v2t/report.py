@@ -84,6 +84,7 @@ def build_report(jsonl_path: Path, terms: list[Term], keyterms: list[str],
                  reference_pairs: list[tuple[str, str]] | None = None,
                  usd_to_vnd: int = 26000) -> tuple[str, dict]:
     records = [json.loads(ln) for ln in jsonl_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    records.sort(key=lambda r: r.get("id", 0))  # parallel translations may finish out of order
     summary_path = jsonl_path.with_name(jsonl_path.stem + "_summary.json")
     summary = json.loads(summary_path.read_text(encoding="utf-8")) if summary_path.exists() else {}
     settings = summary.get("settings", {})

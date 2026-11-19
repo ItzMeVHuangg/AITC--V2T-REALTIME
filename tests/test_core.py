@@ -165,3 +165,29 @@ def test_demo_script_passes_glossary_check_and_lasts_about_5_minutes():
     flagged = {en: [t.main_en for t in missing_terms(en, vi, terms)] for en, vi in DEMO_SCRIPT}
     assert {en: f for en, f in flagged.items() if f} == {}
     assert 270 <= demo_duration_s() <= 330
+
+
+def test_still_talking_is_not_cut_and_dangling_waits_longer():
+    # From the AudioDich comparison run (2026-11-19): "...we're gonna pass" | "through several layers."
+    s = Segmenter(hold_incomplete_s=2.0)
+    s.on_result("As we enter the skull and go towards the brain, we're gonna pass", True, speech_final=True)
+    t0 = s._last_final_at
+    s._last_activity = t0 + 1.5  # interim "through several" arrived: the speaker is still talking
+    s._interim = "through several"
+    assert s.flush_if_stale(now=t0 + 2.5) == []
+    assert s.on_result("through several layers.", True, speech_final=True) == [
+        "As we enter the skull and go towards the brain, we're gonna pass through several layers."]
+
+    s2 = Segmenter(hold_incomplete_s=2.0)
+    s2.on_result("And together, these three layers are known as", True, speech_final=True)
+    t = s2._last_final_at
+    assert s2.flush_if_stale(now=t + 2.5) == []  # ends with "as": wait longer
+    assert s2.flush_if_stale(now=t + 3.6) == ["And together, these three layers are known as"]
+
+
+def test_long_sentence_streams_by_clause_without_a_pause():
+    # Real case (2026-11-19 15:46, segment 8): a 38-word sentence arrived as one block.
+    s = Segmenter(max_words=20)
+    assert s.on_result("Now arachnoid is the high class term for a spider,", True, speech_final=False) == [
+        "Now arachnoid is the high class term for a spider,"]
+    assert s.on_result("and they call this layer", True, speech_final=False) == []  # short: wait

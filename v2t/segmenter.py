@@ -30,7 +30,8 @@ _CLOSERS = r"[\"'”’)\]]*"
 SENTENCE_END = re.compile(rf"[.?!…]{_CLOSERS}$")
 CLAUSE_END = re.compile(rf"[,;:—–]{_CLOSERS}$")
 SENTENCE_SPLIT = re.compile(r"(?<=[.?!…])\s+")
-MIN_CLAUSE_WORDS = 10  # a clause ending in a comma is sent at a pause only if it is this long
+MIN_CLAUSE_WORDS = 6  # a clause ending in a comma is sent at a pause only if it is this long
+CLAUSE_STREAM_WORDS = 10  # ...or without a pause once the text so far is this long
 MIN_SPLIT_WORDS = 8  # when forced to split a long buffer, keep at least this many words before the cut
 NOISE_MAX_WORDS = 3  # stale fragments this short, without punctuation, are treated as noise
 
@@ -72,6 +73,7 @@ class Segmenter:
         self._text = ""
         self._interim = ""
         self._last_final_at = 0.0
+        self._last_activity = 0.0  # last time any new word was heard (interim or final)
         self.dropped: list[str] = []  # noise fragments that were not translated (for logs/tests)
 
     # ---------- inputs ----------
@@ -83,19 +85,24 @@ class Segmenter:
     def on_result(self, transcript: str, is_final: bool, speech_final: bool) -> list[str]:
         transcript = transcript.strip()
         if not is_final:
+            if transcript and transcript != self._interim:
+                self._last_activity = time.monotonic()  # the speaker is still talking
             self._interim = transcript
             return []
 
         self._interim = ""
         if transcript:
             self._text = f"{self._text} {transcript}".strip()
-            self._last_final_at = time.monotonic()
+            self._last_final_at = self._last_activity = time.monotonic()
 
         out = self._take_complete_sentences()
         if speech_final:
             out += self._at_pause()
         elif _words(self._text) >= self.max_words:
             out += self._split_long()
+        elif _words(self._text) >= CLAUSE_STREAM_WORDS and is_clause_end(self._text):
+            # Long sentence still going on: translate the finished clause now (lower delay).
+            out += self._flush()
         return out
 
     def on_utterance_end(self) -> list[str]:
@@ -103,9 +110,16 @@ class Segmenter:
         return self._at_pause()
 
     def flush_if_stale(self, now: float | None = None) -> list[str]:
-        """Send unfinished text once the speaker has been silent for hold_incomplete_s."""
+        """Send unfinished text once the speaker has been silent for hold_incomplete_s.
+
+        "Silent" means no new words at all, finished or still being recognised. Text ending in a
+        word like "the", "as", "that" clearly continues, so it waits a little longer.
+        """
         now = time.monotonic() if now is None else now
-        if not self._text or now - self._last_final_at < self.hold_incomplete_s:
+        if not self._text:
+            return []
+        hold = self.hold_incomplete_s * (1.75 if _last_word(self._text) in DANGLING else 1.0)
+        if now - max(self._last_final_at, self._last_activity) < hold:
             return []
         text = self._text
         if _words(text) <= NOISE_MAX_WORDS and not re.search(r"[.?!,;:]", text):

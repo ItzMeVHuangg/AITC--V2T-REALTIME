@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from collections import OrderedDict
 from datetime import datetime
 from pathlib import Path
@@ -52,6 +53,10 @@ class Hub:
         await self._broadcast({"type": "interim", "en": text})
 
     @property
+    def current_draft(self) -> str:
+        return self._draft
+
+    @property
     def has_draft(self) -> bool:
         return bool(self._draft)
 
@@ -62,11 +67,13 @@ class Hub:
         self._draft = vi
         await self._broadcast({"type": "draft", "vi": vi})
 
-    async def segment_start(self, seg_id: int, en: str) -> None:
-        self._segments[seg_id] = {"id": seg_id, "en": en, "vi": "", "done": False, "flags": []}
+    async def segment_start(self, seg_id: int, en: str, placeholder: str = "") -> None:
+        t = int(time.time() * 1000)
+        self._segments[seg_id] = {"id": seg_id, "en": en, "vi": "", "done": False, "flags": [], "t": t}
         while len(self._segments) > HISTORY_SEGMENTS:
             self._segments.popitem(last=False)
-        await self._broadcast({"type": "segment_start", "id": seg_id, "en": en})
+        await self._broadcast({"type": "segment_start", "id": seg_id, "en": en, "t": t,
+                               "placeholder": placeholder})
 
     async def segment_delta(self, seg_id: int, text: str) -> None:
         if seg_id in self._segments:

@@ -180,3 +180,104 @@ def test_live_draft_shows_provisional_translation_then_clears(tmp_path, monkeypa
     assert final == ""  # the final translation replaced the draft
     assert ("Neurosurgery is a medical specialty.", False) in calls
     assert p.draft_count == 2
+
+
+def test_parallel_translations_keep_speaking_order(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from v2t.translator import TranslationResult, Usage
+
+    finished = []
+
+    class SlowFirst:
+        model, effort, usage = "stub", "-", Usage()
+
+        async def translate(self, segment, on_delta, draft=False):
+            await asyncio.sleep(0.6 if segment.startswith("First") else 0.05)  # first phrase is slow
+            finished.append(segment)
+            return TranslationResult(segment.upper(), model="stub", latency_ms=1, first_token_ms=1)
+
+        def set_glossary(self, terms):
+            pass
+
+    monkeypatch.setattr(pipeline_mod, "make_translator", lambda settings, terms: SlowFirst())
+
+    async def scenario():
+        settings = Settings.from_env()
+        settings.deepgram_api_key = "k"
+        settings.transcripts_dir = tmp_path / "t"
+        settings.live_draft = False
+        hub = Hub()
+        p = pipeline_mod.Pipeline(settings, hub, source=SimpleNamespace(sample_rate=16000, channels=1))
+        worker = asyncio.create_task(p._translate_worker())
+        p._enqueue(["First phrase is slow.", "Second phrase is fast."])
+        started = asyncio.get_running_loop().time()
+        while p._queue.qsize() or p._busy:
+            await asyncio.sleep(0.02)
+        elapsed = asyncio.get_running_loop().time() - started
+        worker.cancel()
+        await asyncio.gather(worker, return_exceptions=True)
+        p.writer.close()
+        return hub, elapsed
+
+    hub, elapsed = asyncio.run(scenario())
+    assert finished == ["Second phrase is fast.", "First phrase is slow."]  # ran in parallel
+    assert [s["en"] for s in hub._segments.values()] == ["First phrase is slow.", "Second phrase is fast."]
+    assert all(s["done"] for s in hub._segments.values())
+    assert elapsed < 0.6 + 0.3  # not 0.6 + 0.05 one after another plus overhead
+
+
+def test_continuous_speech_is_forced_to_finalize_sentence_by_sentence(tmp_path, monkeypatch):
+    """Real case (2026-11-19 15:28): 66 words stayed interim, then arrived as one block."""
+    talk = ("Think of meningitis. Which is an inflammation of the layers surrounding the brain as opposed "
+            "to encephalitis, which is an inflammation of the brain tissue itself. So meningitis is an "
+            "inflammation of these three layers that surround the brain. If there's some injury to this "
+            "tissue, you can form a hematoma.").split()
+    state = {"heard": 0, "finalized": 0, "finalize_msgs": 0}
+
+    async def fake_deepgram(ws):
+        # Never finalizes on its own (continuous speech): only on a Finalize request.
+        async for msg in ws:
+            if isinstance(msg, bytes):
+                if state["heard"] < len(talk):
+                    state["heard"] += 1  # one word per audio chunk
+                    words = talk[state["finalized"]:state["heard"]]
+                    await ws.send(json.dumps({"type": "Results", "is_final": False, "speech_final": False,
+                                              "channel": {"alternatives": [{"transcript": " ".join(words)}]}}))
+            elif json.loads(msg)["type"] == "Finalize":
+                state["finalize_msgs"] += 1
+                words = talk[state["finalized"]:state["heard"]]
+                state["finalized"] = state["heard"]
+                if words:
+                    await ws.send(json.dumps({"type": "Results", "is_final": True, "speech_final": False,
+                                              "from_finalize": True,
+                                              "channel": {"alternatives": [{"transcript": " ".join(words)}]}}))
+
+    async def scenario():
+        async with websockets.serve(fake_deepgram, "127.0.0.1", 0) as server:
+            port = server.sockets[0].getsockname()[1]
+            monkeypatch.setattr(asr_mod, "DEEPGRAM_URL", f"ws://127.0.0.1:{port}/v1/listen")
+            monkeypatch.setattr(pipeline_mod, "make_translator", lambda settings, terms: DemoTranslator(terms))
+            monkeypatch.setattr(pipeline_mod, "FORCE_FINAL_MIN_GAP_S", 0.3)
+            wav = tmp_path / "talk.wav"
+            _write_silence(wav, len(talk) * 0.1 + 1.0)  # 100 ms chunks: one word each
+            settings = Settings.from_env()
+            settings.deepgram_api_key = "k"
+            settings.transcripts_dir = tmp_path / "t"
+            settings.live_draft = False
+            source = WavFileSource(wav, speed=0.5)  # 200 ms per word ≈ fast speaker
+            p = pipeline_mod.Pipeline(settings, Hub(), source=source)
+            finished = asyncio.Event()
+            source.on_end = p.source_ended
+            p.on_finished = finished.set
+            await p.start()
+            await asyncio.wait_for(finished.wait(), timeout=60)
+            await p.stop()
+            return p
+
+    p = asyncio.run(scenario())
+    records = [json.loads(x) for x in p.writer.jsonl_path.read_text(encoding="utf-8").splitlines()]
+    sizes = [len(r["en"].split()) for r in records]
+    assert state["finalize_msgs"] >= 3 and p.forced_finals >= 3
+    assert " ".join(r["en"] for r in records) == " ".join(talk)  # nothing lost
+    assert len(records) >= 4 and max(sizes) <= 25, sizes  # sentence-sized pieces, not one 60-word block

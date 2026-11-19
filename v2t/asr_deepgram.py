@@ -60,6 +60,7 @@ class DeepgramStreamer:
         self._stopped = False
         self._ws: websockets.ClientConnection | None = None
         self._last_audio_sent = 0.0
+        self._intentional_close = False  # we closed it (pause / new key terms): reconnect without delay
         self.state = "starting"
         self.audio_seconds = 0.0  # audio actually sent (for the cost estimate)
         self.dropped_chunks = 0
@@ -81,6 +82,7 @@ class DeepgramStreamer:
     async def pause(self) -> None:
         self._active.clear()
         self._clear_queue()
+        self._intentional_close = True
         await self._close_stream()
 
     async def resume(self) -> None:
@@ -88,6 +90,7 @@ class DeepgramStreamer:
 
     async def set_keyterms(self, keyterms: list[str]) -> None:
         self.keyterms = keyterms
+        self._intentional_close = True
         await self._close_stream()  # run() reconnects with the new list
 
     async def finalize(self) -> None:
@@ -142,6 +145,10 @@ class DeepgramStreamer:
                     max_queue=None,
                 ) as ws:
                     self._ws = ws
+                    if not self._active.is_set() or self._stopped:
+                        # Paused while we were still connecting: don't keep an idle stream open.
+                        await ws.send(json.dumps({"type": "CloseStream"}))
+                        continue
                     await self._set_state("connected", f"{len(self.keyterms)} key terms")
                     await self._session(ws)
             except InvalidStatus as e:
@@ -166,8 +173,10 @@ class DeepgramStreamer:
                 break
             if not self._active.is_set():
                 continue  # paused: wait at the top of the loop
-            if time.monotonic() - connected_at > 30:
-                backoff = 0.5  # the connection was healthy; retry fast
+            if self._intentional_close or time.monotonic() - connected_at > 30:
+                # We closed it ourselves (pause/resume, new key terms) or it was healthy: reconnect now.
+                self._intentional_close = False
+                backoff = 0.5
             else:
                 await self._set_state("reconnecting", f"retry in {backoff:.1f}s")
                 await asyncio.sleep(backoff)

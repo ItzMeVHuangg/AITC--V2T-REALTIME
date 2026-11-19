@@ -10,7 +10,6 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Awaitable, Callable
 
-import anthropic
 
 from .glossary import Term, glossary_prompt_block
 
@@ -25,6 +24,9 @@ PRICES_PER_MTOK: dict[str, tuple[float, float, float, float]] = {
     "claude-sonnet-5-5": (2.00, 10.00, 0.10, 4.00),
     "claude-haiku-5-5": (0.10, 0.50, 0.01, 0.20),
     "claude-opus-5-5": (4.00, 20.00, 0.20, 8.00),
+    # OpenAI: cached input assumed at 10% of the input price (check https://openai.com/api/pricing)
+    "gpt-6-luna": (0.10, 0.50, 0.01, 0.0),
+    "gpt-6.1-terra": (1.00, 5.00, 0.10, 0.0),
 }
 
 # Models that accept the server-side refusal fallback (beta).
@@ -51,6 +53,9 @@ How to translate:
 - For important medical terms, put the English term in parentheses after the Vietnamese the \
 first time it appears in a segment, e.g. "phình mạch (aneurysm)".
 - Keep numbers, units, drug names, device names, acronyms and people's names as spoken.
+- The translation is shown directly after the previous segment's translation, as running text. \
+If the NEW segment continues a sentence from the previous segment, translate it as the \
+continuation of that sentence: start in lowercase and do not repeat words already translated.
 - Output only the Vietnamese translation of the NEW segment: no quotes, no notes, no English \
 original, no explanations.
 
@@ -133,9 +138,12 @@ class Translator:
         self.topic = topic
         self.usage = Usage()
         self._history: deque[tuple[str, str]] = deque(maxlen=max(0, context_segments))
+        import anthropic  # loaded only when Claude is used (the SDK takes ~3 s to import)
+
+        self._sdk = anthropic
         self._client = anthropic.AsyncAnthropic(
             max_retries=2,
-            timeout=anthropic.Timeout(30.0, connect=5.0),
+            timeout=anthropic.Timeout(20.0, read=8.0, connect=5.0),
         )
         self._options = build_request_options(model, effort)
         self.set_glossary(terms)
@@ -172,6 +180,7 @@ class Translator:
             **opts,
         )
         client = self._client.with_options(max_retries=0) if draft else self._client
+        anthropic = self._sdk
         try:
             if betas:
                 stream_cm = client.beta.messages.stream(betas=betas, **kwargs)
@@ -295,7 +304,7 @@ class GeminiTranslator(Translator):
         self._api_key = api_key
         self._thinking_level = thinking_level
         self._history = deque(maxlen=max(0, context_segments))
-        self._http = httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=5.0))
+        self._http = httpx.AsyncClient(timeout=httpx.Timeout(20.0, read=8.0, connect=5.0))
         self.set_glossary(terms)
 
     def set_glossary(self, terms: list[Term]) -> None:
@@ -405,12 +414,142 @@ class _UsageView:
     cache_creation_input_tokens: int = 0
 
 
+OPENAI_URL = "https://api.openai.com/v1/chat/completions"
+
+
+class OpenAITranslator(Translator):
+    """OpenAI (ChatGPT) API translator: same prompt, glossary and context as the others.
+
+    Uses the streaming Chat Completions REST endpoint directly, so no extra SDK is needed.
+    """
+
+    def __init__(self, api_key: str, model: str, reasoning_effort: str, topic: str, terms: list[Term],
+                 context_segments: int = 3) -> None:
+        import httpx2 as httpx
+
+        self._httpx = httpx
+        self.model = model
+        self.effort = reasoning_effort or "default"
+        self.topic = topic
+        self.usage = Usage()
+        self._api_key = api_key
+        self._reasoning_effort = reasoning_effort
+        self._history = deque(maxlen=max(0, context_segments))
+        self._http = httpx.AsyncClient(timeout=httpx.Timeout(20.0, read=8.0, connect=5.0))
+        self.set_glossary(terms)
+
+    def set_glossary(self, terms: list[Term]) -> None:
+        self.terms = terms
+        self._system_text = SYSTEM_TEMPLATE.format(topic=self.topic,
+                                                   glossary=glossary_prompt_block(terms) or "(empty)")
+
+    def _body(self, segment: str) -> dict:
+        body: dict = {
+            "model": self.model,
+            "messages": [
+                {"role": "developer", "content": self._system_text},
+                {"role": "user", "content": self._user_message(segment)},
+            ],
+            "max_completion_tokens": 1024,
+            "stream": True,
+            "stream_options": {"include_usage": True},
+        }
+        if self._reasoning_effort:
+            body["reasoning_effort"] = self._reasoning_effort
+        return body
+
+    @staticmethod
+    def _error_message(status: int, body: str) -> str:
+        detail = ""
+        try:
+            detail = json.loads(body).get("error", {}).get("message", "")
+        except (ValueError, AttributeError):
+            pass
+        if status == 401:
+            return "OpenAI API key is invalid: check OPENAI_API_KEY"
+        if status == 404:
+            return "OpenAI model not found: check OPENAI_MODEL"
+        if status == 429:
+            if "quota" in detail.lower() or "billing" in detail.lower():
+                return "OpenAI account has no credit: add billing at platform.openai.com"
+            return "OpenAI rate limit reached"
+        return f"OpenAI API error {status}: {detail[:160]}"
+
+    async def translate(self, segment: str, on_delta: OnDelta, draft: bool = False) -> TranslationResult:
+        httpx = self._httpx
+        started = time.monotonic()
+        first_token_ms: int | None = None
+        parts: list[str] = []
+        finish = ""
+        usage: dict = {}
+        headers = {"Authorization": f"Bearer {self._api_key}"}
+        attempts = 1 if draft else 3
+
+        for attempt in range(attempts):
+            try:
+                async with self._http.stream("POST", OPENAI_URL, headers=headers, json=self._body(segment)) as resp:
+                    if resp.status_code != 200:
+                        body = (await resp.aread()).decode("utf-8", "replace")
+                        no_credit = resp.status_code == 429 and "quota" in body.lower()
+                        retryable = (resp.status_code == 429 and not no_credit) or resp.status_code >= 500
+                        if retryable and attempt < attempts - 1:
+                            await asyncio.sleep(0.5 * (attempt + 1) ** 2)
+                            continue
+                        return self._error(self._error_message(resp.status_code, body), started)
+                    async for line in resp.aiter_lines():
+                        if not line.startswith("data:"):
+                            continue
+                        data = line[5:].strip()
+                        if data == "[DONE]":
+                            break
+                        try:
+                            chunk = json.loads(data)
+                        except ValueError:
+                            continue
+                        for choice in chunk.get("choices") or []:
+                            text = (choice.get("delta") or {}).get("content")
+                            if text:
+                                if first_token_ms is None:
+                                    first_token_ms = int((time.monotonic() - started) * 1000)
+                                parts.append(text)
+                                await on_delta(text)
+                            finish = choice.get("finish_reason") or finish
+                        usage = chunk.get("usage") or usage
+                break
+            except (httpx.TransportError, httpx.TimeoutException):
+                if parts or attempt == attempts - 1:
+                    return self._error("Network error calling OpenAI API", started)
+                await asyncio.sleep(0.5 * (attempt + 1) ** 2)
+            except asyncio.CancelledError:
+                raise
+
+        prompt = usage.get("prompt_tokens", 0) or 0
+        cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens", 0) or 0
+        output = usage.get("completion_tokens", 0) or 0
+        cost_before = self.usage.cost_usd
+        self.usage.add(self.model, _UsageView(prompt - cached, output, cached))
+        meta = dict(model=self.model, latency_ms=int((time.monotonic() - started) * 1000),
+                    first_token_ms=first_token_ms, input_tokens=prompt - cached, output_tokens=output,
+                    cache_read_tokens=cached, cache_write_tokens=0, cost_usd=self.usage.cost_usd - cost_before)
+
+        if finish == "content_filter" and not parts:
+            log.warning("OpenAI filtered the translation for segment: %s", segment)
+            return TranslationResult("", refused=True, **meta)
+        vietnamese = "".join(parts).strip()
+        if vietnamese and not draft:
+            self._history.append((segment, vietnamese))
+        return TranslationResult(vietnamese, **meta)
+
+
 def make_translator(settings, terms: list[Term]) -> Translator:
     """Build the translator chosen by TRANSLATOR in .env."""
     if settings.translator == "gemini":
         return GeminiTranslator(settings.gemini_api_key, settings.gemini_model, settings.gemini_thinking_level,
                                 settings.meeting_topic, terms, settings.context_segments)
+    if settings.translator in ("openai", "chatgpt"):
+        return OpenAITranslator(settings.openai_api_key, settings.openai_model, settings.openai_reasoning_effort,
+                                settings.meeting_topic, terms, settings.context_segments)
     if settings.translator != "claude":
-        raise ValueError(f"Unknown TRANSLATOR={settings.translator!r}: use 'claude' or 'gemini'")
+        raise ValueError(f"Unknown TRANSLATOR={settings.translator!r}: use 'claude', 'gemini' or 'openai'")
     return Translator(model=settings.claude_model, effort=settings.claude_effort, topic=settings.meeting_topic,
                       terms=terms, context_segments=settings.context_segments)

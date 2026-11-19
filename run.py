@@ -37,11 +37,22 @@ def use_utf8_console() -> None:
             pass
 
 
-def setup_logging(verbose: bool) -> None:
+def setup_logging(verbose: bool, to_file: bool = False) -> None:
+    handlers: list[logging.Handler] = [logging.StreamHandler()]
+    if to_file:
+        # Keep a log of every run, so problems during a session can be diagnosed afterwards.
+        from datetime import datetime
+
+        from v2t.config import ROOT
+
+        log_dir = ROOT / "logs"
+        log_dir.mkdir(exist_ok=True)
+        handlers.append(logging.FileHandler(log_dir / f"v2t_{datetime.now():%Y-%m-%d_%H%M%S}.log", encoding="utf-8"))
     logging.basicConfig(
         level=logging.DEBUG if verbose else logging.INFO,
         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
         datefmt="%H:%M:%S",
+        handlers=handlers,
     )
     for noisy in ("httpx", "httpx2", "websockets", "uvicorn.access"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
@@ -141,9 +152,35 @@ async def cmd_translate(settings: Settings, text: str) -> int:
     return 0
 
 
+def check_environment() -> bool:
+    """Stop with a clear message if run with a Python that lacks this project's packages."""
+    missing = []
+    for module in ("sounddevice", "fastapi", "uvicorn", "websockets", "segno", "dotenv"):
+        try:
+            __import__(module)
+        except ImportError:
+            missing.append(module)
+    if not missing:
+        return True
+    here = Path(__file__).resolve().parent
+    own = here / ".venv" / "Scripts" / "python.exe"
+    print(f"Missing packages: {', '.join(missing)}")
+    print(f"This Python is not the project's environment:\n  {sys.executable}")
+    if own.exists():
+        print("\nUse the project's own Python instead, for example:")
+        print(f'  & "{own}" run.py --list-devices')
+        print("or in this terminal:  deactivate ;  .venv\\Scripts\\activate")
+        print("In VS Code: Ctrl+Shift+P → 'Python: Select Interpreter' → choose V2T-REALTIME\\.venv")
+    else:
+        print("\nInstall the packages:  pip install -r requirements.txt")
+    return False
+
+
 def main() -> int:
     use_utf8_console()
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    if not check_environment():
+        return 3
+    parser =argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     src = parser.add_mutually_exclusive_group()
     src.add_argument("--device", help="input device number or name (default: system default input)")
     src.add_argument("--wav", type=Path, help="play a 16-bit WAV file in real time instead of live audio")
@@ -166,7 +203,10 @@ def main() -> int:
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args()
 
-    setup_logging(args.verbose)
+    runs_server = not (args.list_devices or args.print_script or args.record or args.report or args.translate)
+    setup_logging(args.verbose, to_file=runs_server)
+    if runs_server:
+        print("Starting V2T-REALTIME… wait for the line  'READY: speak now'  (a few seconds).")
     settings = Settings.from_env()
     if args.port:
         settings.port = args.port
@@ -196,6 +236,9 @@ def main() -> int:
             return 2
         if settings.translator == "gemini" and not settings.gemini_api_key:
             print("GEMINI_API_KEY is missing in .env (TRANSLATOR=gemini).")
+            return 2
+        if settings.translator in ("openai", "chatgpt") and not settings.openai_api_key:
+            print("OPENAI_API_KEY is missing in .env (TRANSLATOR=openai).")
             return 2
         if settings.translator == "claude" and not os.getenv("ANTHROPIC_API_KEY"):
             print("Warning: ANTHROPIC_API_KEY is not set in .env; translation will fail unless another"

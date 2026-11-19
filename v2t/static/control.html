@@ -38,6 +38,13 @@
   .qr img { width: 160px; height: 160px; background: #fff; border-radius: 8px; }
   a { color: var(--accent); }
   #msg { min-height: 1.2em; color: var(--muted); }
+  .banner { margin: 6px 0 4px; padding: 16px 18px; border-radius: 10px; font-size: 1.25rem; font-weight: 600;
+            border: 2px solid currentColor; background: var(--panel); }
+  .banner.ready, .banner.listening { color: var(--ok); }
+  .banner.listening { animation: pulse 1.2s ease-in-out infinite; }
+  .banner.connecting, .banner.paused { color: var(--warn); }
+  .banner.error, .banner.offline { color: var(--bad); }
+  @keyframes pulse { 50% { opacity: .65; } }
   table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
   td { padding: 3px 0; } td:last-child { text-align: right; }
 </style>
@@ -47,9 +54,13 @@
   <h1>V2T-REALTIME control</h1>
   <div class="sub">Operator page. Only works on the computer running the app.</div>
 
+  <div id="banner" class="banner connecting">⏳ Starting… / Đang khởi động…</div>
+
   <div class="actions">
     <button id="pause" class="primary">Pause</button>
     <button id="reload">Reload glossary &amp; key terms</button>
+    <button id="english" title="Show or hide the English original on every display">English: on</button>
+    <button id="style" title="Flowing paragraphs or one line per phrase">Layout: paragraphs</button>
     <a href="/" target="_blank"><button>Open display page</button></a>
     <span id="msg"></span>
   </div>
@@ -117,12 +128,36 @@
   }
   $("pause").onclick = () => post(paused ? "/api/resume" : "/api/pause", paused ? "Resumed" : "Paused");
   $("reload").onclick = () => post("/api/reload", "Reloaded");
+  let layout = "paragraph";
+  $("style").onclick = () => post(`/api/display-style/${layout === "paragraph" ? "lines" : "paragraph"}`,
+                                  layout === "paragraph" ? "Layout: lines" : "Layout: paragraphs");
+  let showEnglish = true;
+  $("english").onclick = () => post(`/api/show-english/${showEnglish ? "off" : "on"}`,
+                                    showEnglish ? "English hidden" : "English shown");
 
   const fmtTime = (s) => `${Math.floor(s / 3600)}h ${String(Math.floor(s / 60) % 60).padStart(2, "0")}m`;
 
+  const PHASES = {
+    connecting: "⏳ Connecting… wait a moment / Đang kết nối… chờ một chút",
+    ready: "✅ READY: start speaking / SẴN SÀNG: hãy bắt đầu nói",
+    listening: "🎙 Listening… / Đang nghe…",
+    paused: "⏸ Paused: press Resume to continue / Đã tạm dừng: bấm Resume để tiếp tục",
+    error: "⚠ Error / Lỗi: ",
+  };
+  function setBanner(phase, detail) {
+    const b = $("banner");
+    b.className = "banner " + phase;
+    b.textContent = (PHASES[phase] || phase) + (phase === "error" ? (detail || "") : "");
+  }
+
   function render(s) {
+    setBanner(s.phase || (s.paused ? "paused" : s.asr_state === "connected" ? "ready" : "connecting"), s.asr_detail);
     paused = s.paused;
     $("pause").textContent = paused ? "Resume" : "Pause";
+    layout = s.display_style || "paragraph";
+    $("style").textContent = layout === "paragraph" ? "Layout: paragraphs" : "Layout: one line per phrase";
+    showEnglish = s.show_english !== false;
+    $("english").textContent = showEnglish ? "English: on (bilingual)" : "English: off (Vietnamese only)";
     const asr = $("asr");
     asr.textContent = s.paused ? "paused" : s.asr_state;
     asr.className = "big " + (s.paused ? "warn" : s.asr_state === "connected" ? "ok" : s.asr_state === "error" ? "bad" : "warn");
@@ -153,7 +188,11 @@
       if (m.type === "status") render(m);
       else if (m.type === "snapshot" && m.status && m.status.model) render(m.status);
     };
-    ws.onclose = () => { $("asr").textContent = "server offline"; $("asr").className = "big bad"; setTimeout(connect, delay); delay = Math.min(delay * 2, 5000); };
+    ws.onclose = () => {
+      $("asr").textContent = "server offline"; $("asr").className = "big bad";
+      const b = $("banner"); b.className = "banner offline"; b.textContent = "⛔ App not running / Ứng dụng chưa chạy: run  python run.py";
+      setTimeout(connect, delay); delay = Math.min(delay * 2, 5000);
+    };
   }
   connect();
 })();

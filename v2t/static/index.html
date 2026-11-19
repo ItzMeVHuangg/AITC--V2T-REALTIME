@@ -40,7 +40,20 @@
   .seg { padding: 14px 0; border-bottom: 1px solid var(--border); }
   .seg .vi { font-size: var(--vi-size); line-height: 1.35; font-weight: 500; }
   .seg .en { font-size: calc(var(--vi-size) * 0.48); color: var(--muted); margin-top: 6px; line-height: 1.4; }
-  .seg.pending .vi::after { content: "▍"; color: var(--accent); animation: blink 1s steps(1) infinite; }
+  .pending::after { content: "▍"; color: var(--accent); animation: blink 1s steps(1) infinite; }
+  /* Paragraph layout: phrases flow together like a transcript. */
+  .para { padding: 12px 0 16px 18px; margin: 10px 0; border-left: 4px solid var(--accent); }
+  .para .ptime { font-size: calc(var(--vi-size) * 0.62); font-weight: 700; color: var(--accent);
+                 margin-bottom: 6px; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+  .para .vi { font-size: var(--vi-size); line-height: 1.45; font-weight: 500; }
+  .para .en { font-size: calc(var(--vi-size) * 0.48); color: var(--muted); margin-top: 8px; line-height: 1.45; }
+  .para .s.fresh { animation: settle .6s ease-out; }
+  .para .vi > .s + .s, .para .en > .s + .s { margin-left: .28em; }  /* space between phrases */
+  .s.draft, .s.placeholder { color: var(--muted); }                  /* not final yet */
+  body.layout-paragraph #live .vi { display: none; }                  /* draft is shown inline instead */
+  .flag { color: var(--warn); font-size: 0.55em; vertical-align: super; cursor: help; }
+  .s.err-en { color: var(--muted); font-style: italic; }  /* not translated: English original shown */
+  body.hide-en .para .en { display: none; }
   .seg .note { font-size: 0.85rem; margin-top: 6px; color: var(--warn); }
   .seg .note.err { color: var(--bad); }
   .seg.old .vi { color: var(--muted); }
@@ -50,6 +63,8 @@
   #live .vi:not(:empty)::after { content: " …"; color: var(--faint); }
   #live .en { font-size: calc(var(--vi-size) * 0.48); color: var(--faint); font-style: italic; margin-top: 6px; line-height: 1.4; }
   .seg.fresh { animation: settle .5s ease-out; }
+  /* SHOW_ENGLISH=false or switched off on the control page: Vietnamese only. */
+  body.hide-en .seg .en, body.hide-en #live .en { display: none; }
   @keyframes settle { from { opacity: .55; } to { opacity: 1; } }
   #jump {
     position: fixed; right: 16px; bottom: 56px; display: none;
@@ -87,14 +102,13 @@
   </div>
 </main>
 <button id="jump">↓ Mới nhất</button>
-<footer>Bản dịch tự động bằng AI. Có thể có sai sót — đối chiếu với tiếng Anh bên dưới mỗi dòng.</footer>
+<footer id="footnote">Bản dịch tự động bằng AI. Có thể có sai sót — đối chiếu với tiếng Anh bên dưới mỗi dòng.</footer>
 
 <script>
 (() => {
   const MAX_SEGMENTS = 60;
   const $ = (id) => document.getElementById(id);
   const list = $("list"), main = $("main"), interim = $("interim"), draft = $("draft");
-  const segs = new Map();
   let follow = true;
 
   // ---- preferences (per viewer; optional) ----
@@ -126,32 +140,153 @@
   const scrollDown = () => { if (follow) main.scrollTop = main.scrollHeight; };
 
   // ---- rendering ----
+  // Two layouts, switched from the control page:
+  //   "paragraph": phrases flow together; a new paragraph starts after a pause or when it gets long.
+  //   "lines":     one block per phrase.
+  // New paragraph after a real pause (gap minus the time it took to say the new phrase),
+  // or once a paragraph is long and the last sentence has ended.
+  const PARA_PAUSE_MS = 4000, MS_PER_WORD = 400, PARA_HARD_WORDS = 110, MAX_PARAS = 40;
+  const MAX_SENTENCES = 4;  // at most 4 sentences per paragraph, counting full stops only
+  // Full stops that end a sentence: not decimals (2.5) and not abbreviations (e.g., Dr., vs.).
+  const ABBREVIATIONS = /^(e\.g|i\.e|dr|mr|mrs|ms|prof|vs|st|no|fig|approx|ca)$/i;
+  const fullStops = (t) => [...(t || "").matchAll(/(\S+?)\.(?=["'”’)\]]*(\s|$))/g)]
+    .filter((m) => !ABBREVIATIONS.test(m[1].replace(/^[("'“‘\[]+/, ""))).length;
+  const SENTENCE_END = /[.?!…]["'”’)\]]*$/;
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+  const words = (t) => (t || "").trim().split(/\s+/).filter(Boolean).length;
+  const clock = (t) => new Date(t || Date.now()).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+  const data = new Map();   // id -> {id, en, vi, done, flags, error, t}
+  const nodes = new Map();  // id -> {vi, en, box}
+  let layout = "paragraph";
+  let para = null;          // current paragraph while in paragraph layout
+  const paras = [];
+  let draftText = "";       // provisional Vietnamese for the words still being spoken
+  let draftSpan = null;     // ...shown inline at the end of the current paragraph
+
+  function newParagraph(t) {
+    const box = el("div", "para"), vi = el("div", "vi"), en = el("div", "en");
+    box.append(el("div", "ptime", clock(t)), vi, en); list.append(box);
+    para = { box, vi, en, words: 0, sentences: 0, lastT: t, lastEn: "", ids: [] };
+    paras.push(para);
+    while (paras.length > MAX_PARAS) {
+      const old = paras.shift(); old.box.remove(); old.ids.forEach((id) => nodes.delete(id));
+    }
+  }
+
+  function showDraft(text) {
+    draftText = text || "";
+    if (layout !== "paragraph") { draft.textContent = draftText; return; }
+    draft.textContent = "";
+    if (!draftText) { if (draftSpan) draftSpan.remove(); draftSpan = null; return; }
+    $("empty").style.display = "none";
+    if (!para) newParagraph(Date.now());
+    if (!draftSpan || draftSpan.parentNode !== para.vi) {
+      if (draftSpan) draftSpan.remove();
+      draftSpan = el("span", "s draft");
+      para.vi.append(draftSpan);
+    }
+    draftSpan.textContent = draftText + " …";
+  }
+
+  function addNodes(s) {
+    $("empty").style.display = "none";
+    if (layout === "lines") {
+      const box = el("div", "seg fresh"), vi = el("div", "vi"), en = el("div", "en");
+      box.append(vi, en); list.append(box);
+      nodes.set(s.id, { vi, en, box });
+      while (nodes.size > MAX_SEGMENTS) {
+        const [firstId, first] = nodes.entries().next().value;
+        first.box.remove(); nodes.delete(firstId);
+      }
+      return;
+    }
+    const t = s.t || Date.now();
+    const silence = para ? t - para.lastT - words(s.en) * MS_PER_WORD : 0;
+    const ended = para && SENTENCE_END.test(para.lastEn);
+    const newSentences = fullStops(s.en);
+    if (draftSpan) { draftSpan.remove(); draftSpan = null; }  // this phrase takes over from its draft
+    const hasContent = para && para.ids.length;
+    // New paragraph when: a real pause, it already has 4 sentences (full stops only) or this phrase
+    // would take it past 4, or it is very long without any full stop.
+    const full = para && ended && para.sentences + newSentences > MAX_SENTENCES && para.sentences > 0;
+    if (!para || (hasContent && (silence > PARA_PAUSE_MS || full || para.sentences >= MAX_SENTENCES
+                                 || para.words >= PARA_HARD_WORDS))) {
+      newParagraph(t);
+    }
+    const vi = el("span", "s"), en = el("span", "s");
+    para.vi.append(vi); para.en.append(en);
+    para.words += words(s.en); para.sentences += newSentences;
+    para.lastT = t; para.lastEn = s.en || ""; para.ids.push(s.id);
+    nodes.set(s.id, { vi, en, box: vi });
+  }
+
+  // In running text, a phrase that starts a new sentence must start with a capital letter.
+  function fitText(span, text) {
+    if (layout !== "paragraph" || !text) return text;
+    let prev = span.previousElementSibling;
+    while (prev && (!prev.classList.contains("s") || prev.classList.contains("draft"))) prev = prev.previousElementSibling;
+    const startsSentence = !prev || /[.?!…:]["'”’)\]]*\s*$/.test(prev.textContent);
+    return startsSentence ? text.charAt(0).toLocaleUpperCase("vi") + text.slice(1) : text;
+  }
+
+  function paint(id) {
+    const s = data.get(id), n = nodes.get(id);
+    if (!s || !n) return;
+    n.en.textContent = s.en || "";
+    const placeholder = !s.done && !s.vi && s.placeholder;  // draft until the final words stream in
+    n.vi.textContent = fitText(n.vi, placeholder ? s.placeholder : (s.vi || ""));
+    n.vi.classList.toggle("placeholder", Boolean(placeholder));
+    n.vi.classList.toggle("pending", !s.done);
+    if (layout === "lines") {
+      n.box.querySelectorAll(".note").forEach((x) => x.remove());
+      if (s.done && s.error) n.box.append(el("div", "note err", "⚠ " + s.error));
+      if (s.done && s.flags && s.flags.length) n.box.append(el("div", "note", "⚠ Kiểm tra thuật ngữ: " + s.flags.join(", ")));
+      return;
+    }
+    if (n.flag) { n.flag.remove(); n.flag = null; }
+    const failed = Boolean(s.done && s.error && !s.vi);
+    n.vi.classList.toggle("err-en", failed);
+    if (failed) { n.vi.textContent = s.en || ""; n.vi.title = "Chưa dịch được (" + s.error + ") — hiển thị bản gốc tiếng Anh"; }
+    if (s.done && s.flags && s.flags.length) {
+      n.flag = el("span", "flag", "⚠");
+      n.flag.title = "Kiểm tra thuật ngữ: " + s.flags.join(", ");
+      n.vi.after(n.flag);
+    }
+  }
 
   function upsert(s) {
-    $("empty").style.display = "none";
-    let node = segs.get(s.id);
-    if (!node) {
-      node = el("div", "seg fresh");
-      node.append(el("div", "vi"), el("div", "en"));
-      list.append(node);
-      segs.set(s.id, node);
-      while (segs.size > MAX_SEGMENTS) {
-        const [firstId, firstNode] = segs.entries().next().value;
-        firstNode.remove(); segs.delete(firstId);
-      }
-    }
-    node.querySelector(".en").textContent = s.en ?? node.querySelector(".en").textContent;
-    if (s.vi !== undefined) node.querySelector(".vi").textContent = s.vi;
-    node.classList.toggle("pending", !s.done);
-    node.querySelectorAll(".note").forEach((n) => n.remove());
-    if (s.done && s.error) node.append(el("div", "note err", "⚠ " + s.error));
-    if (s.done && s.flags && s.flags.length) node.append(el("div", "note", "⚠ Kiểm tra thuật ngữ: " + s.flags.join(", ")));
-    return node;
+    const isNew = !data.has(s.id);
+    const merged = Object.assign(data.get(s.id) || { id: s.id }, Object.fromEntries(
+      Object.entries(s).filter(([, v]) => v !== undefined)));
+    data.set(s.id, merged);
+    while (data.size > 400) data.delete(data.keys().next().value);
+    if (isNew || !nodes.has(s.id)) addNodes(merged);
+    paint(s.id);
+  }
+
+  function rerender() {
+    list.textContent = ""; nodes.clear(); para = null; paras.length = 0; draftSpan = null;
+    document.body.classList.toggle("layout-paragraph", layout === "paragraph");
+    const ids = [...data.keys()].sort((a, b) => a - b);
+    ids.forEach((id) => { addNodes(data.get(id)); paint(id); });
+    if (!ids.length) $("empty").style.display = "";
+    showDraft(draftText);
+    scrollDown();
   }
 
   function setStatus(st) {
     $("demo").style.display = st.demo ? "inline-block" : "none";
+    if (st.display_style && st.display_style !== layout) { layout = st.display_style; rerender(); }
+    $("empty").textContent = {
+      connecting: "Đang kết nối… vui lòng chờ trong giây lát.",
+      paused: "Đang tạm dừng.",
+      error: "Mất kết nối nhận dạng giọng nói. Đang thử lại…",
+    }[st.phase] || "Sẵn sàng. Bản dịch sẽ xuất hiện khi diễn giả bắt đầu nói.";
+    document.body.classList.toggle("hide-en", st.show_english === false);
+    $("footnote").textContent = st.show_english === false
+      ? "Bản dịch tự động bằng AI. Có thể có sai sót."
+      : "Bản dịch tự động bằng AI. Có thể có sai sót — đối chiếu với tiếng Anh bên dưới mỗi dòng.";
     const dot = $("dot"), label = $("state");
     dot.className = "dot";
     if (st.paused) { dot.classList.add("warn"); label.textContent = "Tạm dừng"; return; }
@@ -167,17 +302,23 @@
   function handle(msg) {
     switch (msg.type) {
       case "snapshot":
-        list.textContent = ""; segs.clear();
-        msg.segments.forEach(upsert);
+        data.clear();
+        msg.segments.forEach((s) => data.set(s.id, { ...s }));
+        if (msg.status && msg.status.display_style) layout = msg.status.display_style;
+        draftText = msg.draft || "";
+        rerender();
         interim.textContent = msg.interim || "";
-        draft.textContent = msg.draft || "";
         if (msg.status && msg.status.asr_state) setStatus(msg.status);
         break;
-      case "segment_start": draft.textContent = ""; upsert({ id: msg.id, en: msg.en, vi: "", done: false }); break;
-      case "draft": draft.textContent = msg.vi || ""; break;
+      case "segment_start":
+        draftText = "";
+        upsert({ id: msg.id, en: msg.en, vi: "", done: false, t: msg.t, placeholder: msg.placeholder || "" });
+        break;
+      case "draft": showDraft(msg.vi); break;
       case "delta": {
-        const node = segs.get(msg.id);
-        if (node) node.querySelector(".vi").textContent += msg.text;
+        const s = data.get(msg.id), n = nodes.get(msg.id);
+        if (s) s.vi = (s.vi || "") + msg.text;
+        if (n && s) { n.vi.classList.remove("placeholder"); n.vi.textContent = fitText(n.vi, s.vi); }
         break;
       }
       case "segment_done": upsert({ id: msg.id, vi: msg.vi, done: true, flags: msg.flags, error: msg.error }); break;

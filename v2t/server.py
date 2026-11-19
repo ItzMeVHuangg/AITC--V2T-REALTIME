@@ -81,6 +81,22 @@ def create_app(pipeline_factory, port: int) -> FastAPI:
         await state["pipeline"].resume()
         return {"paused": False}
 
+    @app.post("/api/show-english/{state_value}")
+    async def show_english(state_value: str, request: Request) -> dict:
+        require_local(request)
+        if state_value not in ("on", "off"):
+            raise HTTPException(400, "Use /api/show-english/on or /api/show-english/off")
+        await state["pipeline"].set_show_english(state_value == "on")
+        return {"show_english": state_value == "on"}
+
+    @app.post("/api/display-style/{style}")
+    async def display_style(style: str, request: Request) -> dict:
+        require_local(request)
+        if style not in ("paragraph", "lines"):
+            raise HTTPException(400, "Use /api/display-style/paragraph or /api/display-style/lines")
+        await state["pipeline"].set_display_style(style)
+        return {"display_style": style}
+
     @app.post("/api/reload")
     async def reload(request: Request) -> dict:
         require_local(request)
