@@ -1,4 +1,9 @@
-"""Wires everything together: audio → Deepgram → segmenter → Claude → display + transcript."""
+"""Wires everything together: audio → speech recognition → segmenter → translator → display + transcript.
+
+Speech recognition: Deepgram (streaming) for English speakers; for Vietnamese speakers, OpenAI
+gpt-transcribe on pieces cut at pauses (asr_chunked.py), because Deepgram's Vietnamese got most
+medical terms wrong. Both run side by side; switching the mode pauses one and resumes the other.
+"""
 
 from __future__ import annotations
 
@@ -8,11 +13,12 @@ import re
 import time
 from collections import deque
 
+from .asr_chunked import ChunkedTranscriber
 from .asr_deepgram import DeepgramStreamer
 from .audio import level_dbfs
-from .config import Settings
+from .config import MODES, Settings
 from .demo import DemoStreamer
-from .glossary import load_glossary, load_keyterms, missing_terms
+from .glossary import load_glossary, load_keyterms, missing_terms, term_label
 from .hub import Hub, TranscriptWriter
 from .segmenter import Segmenter
 from .translator import DemoTranslator, Translator, make_translator
@@ -22,20 +28,24 @@ log = logging.getLogger(__name__)
 DEEPGRAM_USD_PER_MIN = 0.0077  # Nova-3 Medical streaming list price (approximate)
 MAX_MERGED_WORDS = 30  # when translation falls behind, merge waiting phrases up to this size
 # Continuous speech: Deepgram may keep everything as interim text for a long time. Ask it to
-# finalize once the interim text holds a finished sentence (and enough words) or gets long.
-FORCE_FINAL_MIN_WORDS = 8
-FORCE_FINAL_MAX_WORDS = 14
-FORCE_FINAL_MIN_GAP_S = 1.5
+# finalize once the interim text holds a finished sentence, gets long, or has waited too long
+# (so the segmenter's delay cap has finished words to work with).
+FORCE_FINAL_MIN_WORDS = 5
+FORCE_FINAL_MAX_WORDS = 10
+FORCE_FINAL_MIN_GAP_S = 1.0
+FORCE_FINAL_AGE_FRACTION = 0.6  # ...or once the waiting text is this share of MAX_SEGMENT_AGE old
 INNER_SENTENCE_END = re.compile(r"[.?!]\s+\S")
 DRAFT_MIN_WORDS = 3  # start drafting once the unfinished phrase has this many words
 DRAFT_MIN_NEW_WORDS = 2  # re-draft when at least this many new words were spoken
 DRAFT_COOLDOWN_S = 20  # pause drafts this long after an error (e.g. free-tier rate limit)
 DRAFT_MAX_LATENCY_MS = 2500  # skip drafts while final translations take longer than this to start
-MAX_PARALLEL = 3  # translations allowed to run at the same time
+MAX_PARALLEL = 4  # translations allowed to run at the same time
 DISPLAY_STYLES = ("paragraph", "lines")
 LATE_RETRY_S = 2.5  # one extra try for a final translation that failed because the service was busy
 DRAFT_MAX_INTERVAL_S = 6.0  # slowest draft rate after repeated rate-limit errors
 SPEAKING_DBFS = -45.0  # audio louder than this counts as "someone is speaking" (control page banner)
+TICK_S = 0.25  # how often waiting text is checked against the hold / delay-cap rules
+SOURCE_LANG = {"en-vi": "en", "vi-en": "vi"}
 
 
 
@@ -55,31 +65,55 @@ class Pipeline:
         self.source = source
         self.demo = demo
 
+        self.mode = settings.mode if settings.mode in MODES else "en-vi"
         self.terms = load_glossary(settings.glossary_path)
-        self.keyterms = load_keyterms(settings.keyterms_path, self.terms)
+        self._load_keyterms()
 
+        # One recognizer per speaker language ("en", "vi"); the same object when Deepgram does both.
+        self._asrs: dict = {}
         if demo:
-            self.translator: Translator = DemoTranslator(self.terms, settings.context_segments)
-            self.asr = DemoStreamer(self._on_asr_message, self._on_asr_state)
+            self.translator: Translator = DemoTranslator(self.terms, settings.context_segments, self.mode)
+            demo_asr = DemoStreamer(self._on_asr_message, self._on_asr_state)
+            self._asrs = {"en": demo_asr, "vi": demo_asr}
         else:
             self.translator = make_translator(settings, self.terms)
-            self.asr = DeepgramStreamer(
+            self.translator.mode = self.mode
+            chunked_vi = self._chunked_vi()
+            model, language, keyterms = self._asr_params("en-vi" if chunked_vi else self.mode)
+            deepgram = DeepgramStreamer(
                 settings.deepgram_api_key,
-                model=settings.deepgram_model,
-                language=settings.deepgram_language,
+                model=model,
+                language=language,
                 sample_rate=source.sample_rate,
                 channels=source.channels,
-                keyterms=self.keyterms,
+                keyterms=keyterms,
                 endpointing_ms=settings.endpointing_ms,
                 utterance_end_ms=settings.utterance_end_ms,
-                on_message=self._on_asr_message,
-                on_state=self._on_asr_state,
+                on_message=self._message_from("en"),
+                on_state=self._state_from("en"),
             )
+            self._asrs = {"en": deepgram, "vi": deepgram}
+            if chunked_vi:
+                self._asrs["vi"] = ChunkedTranscriber(
+                    settings.openai_api_key,
+                    model=settings.vi_asr_model,
+                    language="vi",
+                    sample_rate=source.sample_rate,
+                    channels=source.channels,
+                    keyterms=self._keyterms_by_lang["vi"],
+                    topic=settings.vi_asr_topic,
+                    max_piece_s=settings.vi_piece_max_ms / 1000,
+                    on_message=self._message_from("vi"),
+                    on_state=self._state_from("vi"),
+                )
+        self.asr = self._asrs[SOURCE_LANG[self.mode]]
 
         self.segmenter = Segmenter(max_words=settings.max_segment_words,
-                                   hold_incomplete_s=settings.hold_incomplete_ms / 1000)
+                                   hold_incomplete_s=settings.hold_incomplete_ms / 1000,
+                                   max_age_s=settings.max_segment_age_ms / 1000,
+                                   lang=SOURCE_LANG[self.mode])
         self.writer = TranscriptWriter(settings.transcripts_dir)
-        self._queue: asyncio.Queue[tuple[str, float]] = asyncio.Queue()  # (text, time queued)
+        self._queue: asyncio.Queue[tuple[str, float, str]] = asyncio.Queue()  # (text, time queued, mode)
         self._tasks: list[asyncio.Task] = []
         self._inflight = 0  # translations currently running
         self._running: set[asyncio.Task] = set()
@@ -108,6 +142,7 @@ class Pipeline:
         self.errors = 0
         self.last_error = ""
         self._latencies: deque[int] = deque(maxlen=20)
+        self._delays: deque[int] = deque(maxlen=20)  # speech → translation complete, per phrase (ms)
         self._first_tokens: deque[int] = deque(maxlen=20)
         self._last_force_final = 0.0
         self.forced_finals = 0
@@ -117,8 +152,11 @@ class Pipeline:
     async def start(self) -> None:
         log.info("Glossary: %d terms | key terms for speech recognition: %d", len(self.terms), len(self.keyterms))
         log.info("Transcript: %s", self.writer.txt_path)
+        for asr in self._all_asrs():
+            if asr is not self.asr:
+                await asr.pause()  # the other language's recognizer waits until the mode changes
         self._tasks = [
-            asyncio.create_task(self.asr.run(), name="asr"),
+            *(asyncio.create_task(a.run(), name=f"asr-{i}") for i, a in enumerate(self._all_asrs())),
             asyncio.create_task(self._translate_worker(), name="translate"),
             asyncio.create_task(self._status_loop(), name="status"),
         ]
@@ -130,7 +168,8 @@ class Pipeline:
     async def stop(self) -> None:
         if self.source is not None:
             await self.source.stop()
-        await self.asr.stop()
+        for asr in self._all_asrs():
+            await asr.stop()
         tasks = [*self._tasks, *self._running]
         for t in tasks:
             t.cancel()
@@ -141,7 +180,7 @@ class Pipeline:
         if self.paused:
             return
         self.paused = True
-        self._enqueue(self.segmenter.reset())
+        self._enqueue(self.segmenter.reset(), spoken_at=self._pending_spoken_at())
         await self.hub.interim("")
         await self.hub.draft("")
         await self.asr.pause()
@@ -166,11 +205,92 @@ class Pipeline:
         log.info("Display style: %s", style)
         await self._push_status()
 
+    def _chunked_vi(self) -> bool:
+        """Use gpt-transcribe for Vietnamese speakers (VI_ASR=openai, the default) if there is a key."""
+        if self.settings.vi_asr != "openai":
+            return False
+        if not self.settings.openai_api_key:
+            log.warning("VI_ASR=openai but OPENAI_API_KEY is empty: Vietnamese speech will use Deepgram "
+                        "(much less accurate on medical terms)")
+            return False
+        return True
+
+    def _all_asrs(self) -> list:
+        out: list = []
+        for asr in self._asrs.values():
+            if all(asr is not a for a in out):
+                out.append(asr)
+        return out
+
+    def _message_from(self, lang: str):
+        async def handler(data: dict) -> None:
+            if self._asrs.get(lang) is self.asr:  # ignore late results from the recognizer just switched off
+                await self._on_asr_message(data)
+        return handler
+
+    def _state_from(self, lang: str):
+        async def handler(state: str, detail: str) -> None:
+            if self._asrs.get(lang) is self.asr:
+                await self._on_asr_state(state, detail)
+        return handler
+
+    def _load_keyterms(self) -> None:
+        # Key terms for Deepgram Vietnamese are off: tested 2026-11-22, Nova-3 "vi" with key terms
+        # dropped most of the speech. gpt-transcribe gets the Vietnamese glossary terms as a prompt.
+        vi = load_keyterms(self.settings.keyterms_path, self.terms, "vi") if self._chunked_vi() else []
+        self._keyterms_by_lang = {"en": load_keyterms(self.settings.keyterms_path, self.terms, "en"), "vi": vi}
+        self.keyterms = self._keyterms_by_lang[SOURCE_LANG[self.mode]]
+
+    def _asr_params(self, mode: str) -> tuple[str, str, list[str]]:
+        """(Deepgram model, language, key terms) for the speaker's language in this mode."""
+        s = self.settings
+        if mode == "vi-en":
+            return s.deepgram_model_vi, "vi", self._keyterms_by_lang["vi"]
+        return s.deepgram_model, s.deepgram_language, self._keyterms_by_lang["en"]
+
+    async def set_mode(self, mode: str) -> None:
+        """Switch the translation direction live: "en-vi" (foreign speaker) or "vi-en" (Vietnamese speaker).
+
+        Text already heard is translated in the old direction; speech recognition reconnects in the
+        new language (about 1 s); display pages start a new paragraph.
+        """
+        if mode not in MODES:
+            raise ValueError(f"Unknown mode {mode!r}")
+        if mode == self.mode:
+            return
+        old = self.mode
+        self._enqueue(self.segmenter.reset(), old, spoken_at=self._pending_spoken_at())
+        self._draft_gen += 1  # a draft still running belongs to the old direction
+        self._last_draft_en = ""
+        await self.hub.interim("")
+        await self.hub.draft("")
+        self.mode = mode
+        self.translator.mode = mode
+        self.segmenter.set_language(SOURCE_LANG[mode])
+        self.keyterms = self._keyterms_by_lang[SOURCE_LANG[mode]]
+        new_asr = self._asrs[SOURCE_LANG[mode]]
+        if new_asr is self.asr:  # Deepgram for both languages: reconnect in the new one
+            model, language, keyterms = self._asr_params(mode)
+            await self.asr.set_language(model, language, keyterms)
+        else:
+            old_asr, self.asr = self.asr, new_asr
+            await old_asr.pause()
+            if not self.paused:
+                await self.asr.resume()
+        log.info("Mode: %s → %s (speech recognition: %s, language %s)", old, mode,
+                 getattr(self.asr, "model", "demo"), SOURCE_LANG[mode])
+        await self._push_status()
+
     async def reload_terms(self) -> dict:
         self.terms = load_glossary(self.settings.glossary_path)
-        self.keyterms = load_keyterms(self.settings.keyterms_path, self.terms)
+        self._load_keyterms()
         self.translator.set_glossary(self.terms)
-        await self.asr.set_keyterms(self.keyterms)
+        en_asr, vi_asr = self._asrs["en"], self._asrs["vi"]
+        if vi_asr is en_asr:
+            await en_asr.set_keyterms(self._asr_params(self.mode)[2])
+        else:
+            await en_asr.set_keyterms(self._keyterms_by_lang["en"])
+            await vi_asr.set_keyterms(self._keyterms_by_lang["vi"])
         log.info("Reloaded: %d glossary terms, %d key terms", len(self.terms), len(self.keyterms))
         return {"glossary": len(self.terms), "keyterms": len(self.keyterms)}
 
@@ -207,15 +327,22 @@ class Pipeline:
         if kind == "Results":
             alts = (data.get("channel") or {}).get("alternatives") or [{}]
             transcript = alts[0].get("transcript", "") or ""
+            # When the oldest word now being sent was spoken: exact for gpt-transcribe pieces; for
+            # Deepgram, when it first appeared as interim text (slightly after it was spoken).
+            spoken_at = data.get("spoken_at") or self._pending_spoken_at()
             segments = self.segmenter.on_result(
                 transcript, bool(data.get("is_final")), bool(data.get("speech_final"))
             )
-            self._enqueue(segments)
+            if data.get("chunk_final"):
+                # A piece cut at a pause (gpt-transcribe): translate all of it now, don't wait for more.
+                segments += self.segmenter.reset()
+            self._enqueue(segments, spoken_at=spoken_at)
             await self.hub.interim(self.segmenter.preview())
             if not data.get("is_final"):
                 self._maybe_force_final(transcript)
         elif kind == "UtteranceEnd":
-            self._enqueue(self.segmenter.on_utterance_end())
+            spoken_at = self._pending_spoken_at()
+            self._enqueue(self.segmenter.on_utterance_end(), spoken_at=spoken_at)
             await self.hub.interim(self.segmenter.preview())
 
     def _maybe_force_final(self, interim: str) -> None:
@@ -225,15 +352,21 @@ class Pipeline:
             return
         words = len(interim.split())
         finished_sentence_inside = words >= FORCE_FINAL_MIN_WORDS and INNER_SENTENCE_END.search(interim)
-        if finished_sentence_inside or words >= FORCE_FINAL_MAX_WORDS:
+        max_age = self.settings.max_segment_age_ms / 1000
+        waited_long = (max_age > 0 and words >= FORCE_FINAL_MIN_WORDS
+                       and self.segmenter.pending_age(now) >= max_age * FORCE_FINAL_AGE_FRACTION)
+        if finished_sentence_inside or waited_long or words >= FORCE_FINAL_MAX_WORDS:
             self._last_force_final = now
             self.forced_finals += 1
             asyncio.get_running_loop().create_task(self.asr.finalize())
 
-    def _enqueue(self, segments: list[str]) -> None:
+    def _pending_spoken_at(self) -> float:
+        return time.monotonic() - self.segmenter.pending_age()
+
+    def _enqueue(self, segments: list[str], mode: str | None = None, spoken_at: float | None = None) -> None:
         now = time.monotonic()
         for s in segments:
-            self._queue.put_nowait((s, now))
+            self._queue.put_nowait((s, now, mode or self.mode, spoken_at or now))
 
     # ---------- end of a WAV file (measure mode) ----------
 
@@ -244,7 +377,7 @@ class Pipeline:
         log.info("Audio finished; collecting the last results…")
         await self.asr.finalize()
         await asyncio.sleep(3.0)  # let the last speech-recognition results arrive
-        self._enqueue(self.segmenter.reset())
+        self._enqueue(self.segmenter.reset(), spoken_at=self._pending_spoken_at())
         await self.hub.interim("")
         while not self._queue.empty() or self._busy:
             await asyncio.sleep(0.2)
@@ -257,15 +390,18 @@ class Pipeline:
         s = self.settings
         return {
             "status": self.status(),
-            "audio_seconds": round(self.asr.audio_seconds, 1),
+            "audio_seconds": round(sum(a.audio_seconds for a in self._all_asrs()), 1),
             "settings": {
                 "translator": "demo" if self.demo else s.translator,
                 "translation_model": self.translator.model,
                 "translation_effort": self.translator.effort,
-                "deepgram_model": s.deepgram_model,
+                "mode": self.mode,
+                "deepgram_model": getattr(self.asr, "model", "demo"),
                 "endpointing_ms": s.endpointing_ms,
                 "utterance_end_ms": s.utterance_end_ms,
                 "max_segment_words": s.max_segment_words,
+                "max_segment_age_ms": s.max_segment_age_ms,
+                "hold_incomplete_ms": s.hold_incomplete_ms,
                 "context_segments": s.context_segments,
                 "keyterms": len(self.keyterms),
                 "glossary_terms": len(self.terms),
@@ -292,12 +428,14 @@ class Pipeline:
         slots = asyncio.Semaphore(MAX_PARALLEL)
         running = self._running
         while True:
-            segment, queued_at = await self._queue.get()
+            segment, queued_at, mode, spoken_at = await self._queue.get()
             all_busy = slots.locked()
             await slots.acquire()
-            # Only if every slot was busy (we fell behind): merge waiting phrases to catch up.
-            while all_busy and not self._queue.empty() and len(segment.split()) < MAX_MERGED_WORDS:
-                more, _ = self._queue.get_nowait()
+            # Only if every slot was busy (we fell behind): merge waiting phrases to catch up
+            # (never across a change of direction).
+            while (all_busy and not self._queue.empty() and len(segment.split()) < MAX_MERGED_WORDS
+                   and self._queue._queue[0][2] == mode):  # type: ignore[attr-defined]
+                more, _, _, _ = self._queue.get_nowait()
                 segment = f"{segment} {more}"
             self._inflight += 1
             self.seg_id += 1
@@ -307,8 +445,10 @@ class Pipeline:
             self._last_draft_en = ""
             draft_vi = self.hub.current_draft
             await self.hub.draft("")
-            await self.hub.segment_start(sid, segment, placeholder=draft_vi)
-            task = asyncio.create_task(self._translate_one(sid, segment, queued_at, draft_vi),
+            if mode != self.mode:
+                draft_vi = ""  # the draft on screen belongs to the new direction
+            await self.hub.segment_start(sid, segment, placeholder=draft_vi, mode=mode)
+            task = asyncio.create_task(self._translate_one(sid, segment, queued_at, draft_vi, mode, spoken_at),
                                        name=f"translate-{sid}")
             running.add(task)
 
@@ -321,18 +461,19 @@ class Pipeline:
 
             task.add_done_callback(done)
 
-    async def _translate_one(self, sid: int, segment: str, queued_at: float, draft_vi: str = "") -> None:
+    async def _translate_one(self, sid: int, segment: str, queued_at: float, draft_vi: str = "",
+                             mode: str = "en-vi", spoken_at: float | None = None) -> None:
         wait_ms = int((time.monotonic() - queued_at) * 1000)
 
         async def on_delta(text: str) -> None:
             await self.hub.segment_delta(sid, text)
 
-        result = await self.translator.translate(segment, on_delta)
+        result = await self.translator.translate(segment, on_delta, mode=mode)
         if result.error and not result.vietnamese and _is_temporary(result.error):
             # Busy/overloaded service: one more try a little later. The line keeps its place on screen.
             log.info("Segment %d: %s; retrying in %.1fs", sid, result.error, LATE_RETRY_S)
             await asyncio.sleep(LATE_RETRY_S)
-            result = await self.translator.translate(segment, on_delta)
+            result = await self.translator.translate(segment, on_delta, mode=mode)
 
         error = result.error
         if error and draft_vi and not result.vietnamese:
@@ -343,13 +484,15 @@ class Pipeline:
             error = "Không dịch được đoạn này (bị từ chối) / translation declined"
         flags: list[str] = []
         if result.vietnamese:
-            flags = [t.main_en for t in missing_terms(segment, result.vietnamese, self.terms)]
+            flags = [term_label(t, mode) for t in missing_terms(segment, result.vietnamese, self.terms, mode)]
             self._latencies.append(result.latency_ms)
+            if spoken_at:
+                self._delays.append(int((time.monotonic() - spoken_at) * 1000))
             if result.first_token_ms is not None:
                 self._first_tokens.append(result.first_token_ms)
         if flags:
             self.flagged += 1
-            log.warning("Glossary check: missing Vietnamese for %s in segment %d", flags, sid)
+            log.warning("Glossary check: missing translation for %s in segment %d", flags, sid)
         if error:
             self.errors += 1
             self.last_error = error
@@ -359,6 +502,8 @@ class Pipeline:
         await self.hub.segment_done(sid, result.vietnamese, flags, error)
         self.writer.write(
             sid, segment, result.vietnamese, flags, result.model, result.latency_ms, error,
+            mode=mode,
+            delay_ms=int((time.monotonic() - spoken_at) * 1000) if spoken_at else None,
             wait_ms=wait_ms,
             first_token_ms=result.first_token_ms,
             input_tokens=result.input_tokens,
@@ -399,14 +544,15 @@ class Pipeline:
                 continue
             self._last_draft_en = text
             self._last_draft_at = now
-            self._draft_task = asyncio.create_task(self._run_draft(text, self._draft_gen), name="draft-request")
+            self._draft_task = asyncio.create_task(self._run_draft(text, self._draft_gen, self.mode),
+                                                   name="draft-request")
 
-    async def _run_draft(self, text: str, gen: int) -> None:
+    async def _run_draft(self, text: str, gen: int, mode: str = "en-vi") -> None:
         async def ignore(_: str) -> None:
             pass
 
         try:
-            result = await self.translator.translate(text, ignore, draft=True)
+            result = await self.translator.translate(text, ignore, draft=True, mode=mode)
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -422,29 +568,34 @@ class Pipeline:
                 self._draft_cooldown_until = time.monotonic() + DRAFT_COOLDOWN_S
                 log.info("Live draft paused for %ds: %s", DRAFT_COOLDOWN_S, result.error)
             return
-        if gen == self._draft_gen and result.vietnamese and self.segmenter.preview():
+        if gen == self._draft_gen and mode == self.mode and result.vietnamese and self.segmenter.preview():
             await self.hub.draft(result.vietnamese)
 
     # ---------- status ----------
 
     async def _status_loop(self) -> None:
+        tick = 0
         while True:
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(TICK_S)
+            tick += 1
             if not self.paused:
+                spoken_at = self._pending_spoken_at()
                 stale = self.segmenter.flush_if_stale()
                 if stale:
-                    self._enqueue(stale)
+                    self._enqueue(stale, spoken_at=spoken_at)
                     await self.hub.interim(self.segmenter.preview())
                 if (self.hub.has_draft and not self.segmenter.preview()
                         and self._queue.empty() and not self._busy):
                     await self.hub.draft("")  # the phrase was dropped as noise
             if time.monotonic() - self._last_audio_at > 1.0:
                 self.level_db = -90.0
-            await self._push_status()
+            if tick % 2 == 0:  # status twice a second is enough
+                await self._push_status()
 
     def status(self) -> dict:
         usage = self.translator.usage
-        dg_usd = 0.0 if self.demo else self.asr.audio_seconds / 60 * DEEPGRAM_USD_PER_MIN
+        dg_usd = 0.0 if self.demo else sum(a.audio_seconds / 60 * getattr(a, "usd_per_min", DEEPGRAM_USD_PER_MIN)
+                                           for a in self._all_asrs())
         total_usd = dg_usd + usage.cost_usd
 
         def avg(values: deque[int]) -> int | None:
@@ -452,6 +603,7 @@ class Pipeline:
 
         return {
             "demo": self.demo,
+            "mode": self.mode,
             "phase": self.phase(),
             "paused": self.paused,
             "show_english": self.show_english,
@@ -466,14 +618,17 @@ class Pipeline:
             "forced_finals": self.forced_finals,
             "queue": self._queue.qsize(),
             "avg_latency_ms": avg(self._latencies),
+            "avg_delay_ms": avg(self._delays),
+            "max_delay_ms": max(self._delays) if self._delays else None,
             "avg_first_token_ms": avg(self._first_tokens),
             "flagged": self.flagged,
             "errors": self.errors,
             "last_error": self.last_error,
             "glossary_terms": len(self.terms),
             "keyterms": len(self.keyterms),
-            "audio_minutes": round(self.asr.audio_seconds / 60, 1),
-            "dropped_audio_chunks": self.asr.dropped_chunks,
+            "audio_minutes": round(sum(a.audio_seconds for a in self._all_asrs()) / 60, 1),
+            "dropped_audio_chunks": sum(a.dropped_chunks for a in self._all_asrs()),
+            "asr_model": getattr(self.asr, "model", "demo"),
             "tokens": {
                 "input": usage.input_tokens,
                 "output": usage.output_tokens,

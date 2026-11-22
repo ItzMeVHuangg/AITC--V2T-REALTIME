@@ -30,6 +30,8 @@
   #state { color: var(--muted); }
   .badge { display: none; font-size: 0.75rem; font-weight: 700; letter-spacing: .05em; padding: 2px 8px;
            border-radius: 4px; border: 1px solid var(--warn); color: var(--warn); }
+  .dir { font-size: 0.8rem; font-weight: 700; letter-spacing: .04em; padding: 2px 8px; border-radius: 4px;
+         border: 1px solid var(--accent); color: var(--accent); white-space: nowrap; }
   header .spacer { flex: 1; }
   header button {
     background: transparent; color: var(--text); border: 1px solid var(--border);
@@ -86,8 +88,9 @@
 <body>
 <header>
   <span class="dot" id="dot"></span>
-  <strong>Bản dịch trực tiếp</strong>
+  <strong id="heading">Bản dịch trực tiếp</strong>
   <span id="demo" class="badge" title="Bản trình diễn: nội dung và bản dịch được chuẩn bị trước">DEMO</span>
+  <span id="dir" class="dir">EN → VI</span>
   <span id="state">Đang kết nối…</span>
   <span class="spacer"></span>
   <button id="smaller" title="Chữ nhỏ hơn">A−</button>
@@ -110,6 +113,47 @@
   const $ = (id) => document.getElementById(id);
   const list = $("list"), main = $("main"), interim = $("interim"), draft = $("draft");
   let follow = true;
+
+  // ---- interface language follows the translation direction ----
+  // en-vi: a foreign speaker, Vietnamese readers. vi-en: a Vietnamese speaker, English readers.
+  const UI = {
+    "en-vi": {
+      lang: "vi", heading: "Bản dịch trực tiếp", dir: "EN → VI",
+      smaller: "Chữ nhỏ hơn", bigger: "Chữ lớn hơn", theme: "Đổi nền sáng/tối", jump: "↓ Mới nhất",
+      live: "Đang dịch trực tiếp", reconnecting: "Đang kết nối lại…", paused: "Tạm dừng",
+      asrLost: "Mất kết nối nhận dạng giọng nói", serverLost: "Mất kết nối máy chủ, đang thử lại…",
+      emptyConnecting: "Đang kết nối… vui lòng chờ trong giây lát.", emptyPaused: "Đang tạm dừng.",
+      emptyError: "Mất kết nối nhận dạng giọng nói. Đang thử lại…",
+      emptyReady: "Sẵn sàng. Bản dịch sẽ xuất hiện khi diễn giả bắt đầu nói.",
+      footBilingual: "Bản dịch tự động bằng AI. Có thể có sai sót — đối chiếu với tiếng Anh bên dưới mỗi dòng.",
+      footOnly: "Bản dịch tự động bằng AI. Có thể có sai sót.",
+      checkTerm: "Kiểm tra thuật ngữ: ", notTranslated: "Chưa dịch được ({e}) — hiển thị bản gốc",
+    },
+    "vi-en": {
+      lang: "en", heading: "Live translation", dir: "VI → EN",
+      smaller: "Smaller text", bigger: "Larger text", theme: "Light/dark background", jump: "↓ Latest",
+      live: "Live", reconnecting: "Reconnecting…", paused: "Paused",
+      asrLost: "Speech recognition disconnected", serverLost: "Server connection lost, retrying…",
+      emptyConnecting: "Connecting… please wait a moment.", emptyPaused: "Paused.",
+      emptyError: "Speech recognition disconnected. Retrying…",
+      emptyReady: "Ready. The translation appears here when the speaker starts talking.",
+      footBilingual: "Automatic AI translation. It may contain errors — compare with the Vietnamese under each line.",
+      footOnly: "Automatic AI translation. It may contain errors.",
+      checkTerm: "Check term: ", notTranslated: "Not translated ({e}) — showing the original",
+    },
+  };
+  let uiMode = "en-vi";
+  const ui = (key) => UI[uiMode][key];
+  function applyUiMode(mode) {
+    if (!UI[mode]) return;
+    uiMode = mode;
+    document.documentElement.lang = ui("lang");
+    document.title = ui("heading");
+    $("heading").textContent = ui("heading");
+    $("dir").textContent = ui("dir");
+    $("smaller").title = ui("smaller"); $("bigger").title = ui("bigger"); $("theme").title = ui("theme");
+    $("jump").textContent = ui("jump");
+  }
 
   // ---- preferences (per viewer; optional) ----
   const store = {
@@ -167,7 +211,7 @@
   function newParagraph(t) {
     const box = el("div", "para"), vi = el("div", "vi"), en = el("div", "en");
     box.append(el("div", "ptime", clock(t)), vi, en); list.append(box);
-    para = { box, vi, en, words: 0, sentences: 0, lastT: t, lastEn: "", ids: [] };
+    para = { box, vi, en, words: 0, sentences: 0, lastT: t, lastEn: "", ids: [], mode: null };
     paras.push(para);
     while (paras.length > MAX_PARAS) {
       const old = paras.shift(); old.box.remove(); old.ids.forEach((id) => nodes.delete(id));
@@ -207,13 +251,15 @@
     const newSentences = fullStops(s.en);
     if (draftSpan) { draftSpan.remove(); draftSpan = null; }  // this phrase takes over from its draft
     const hasContent = para && para.ids.length;
-    // New paragraph when: a real pause, it already has 4 sentences (full stops only) or this phrase
-    // would take it past 4, or it is very long without any full stop.
+    const mode = s.mode || "en-vi";
+    // New paragraph when: the speaker's language changed, a real pause, it already has 4 sentences
+    // (full stops only) or this phrase would take it past 4, or it is very long without a full stop.
     const full = para && ended && para.sentences + newSentences > MAX_SENTENCES && para.sentences > 0;
-    if (!para || (hasContent && (silence > PARA_PAUSE_MS || full || para.sentences >= MAX_SENTENCES
-                                 || para.words >= PARA_HARD_WORDS))) {
+    if (!para || (hasContent && (para.mode !== mode || silence > PARA_PAUSE_MS || full
+                                 || para.sentences >= MAX_SENTENCES || para.words >= PARA_HARD_WORDS))) {
       newParagraph(t);
     }
+    para.mode = mode;
     const vi = el("span", "s"), en = el("span", "s");
     para.vi.append(vi); para.en.append(en);
     para.words += words(s.en); para.sentences += newSentences;
@@ -241,16 +287,16 @@
     if (layout === "lines") {
       n.box.querySelectorAll(".note").forEach((x) => x.remove());
       if (s.done && s.error) n.box.append(el("div", "note err", "⚠ " + s.error));
-      if (s.done && s.flags && s.flags.length) n.box.append(el("div", "note", "⚠ Kiểm tra thuật ngữ: " + s.flags.join(", ")));
+      if (s.done && s.flags && s.flags.length) n.box.append(el("div", "note", "⚠ " + ui("checkTerm") + s.flags.join(", ")));
       return;
     }
     if (n.flag) { n.flag.remove(); n.flag = null; }
     const failed = Boolean(s.done && s.error && !s.vi);
     n.vi.classList.toggle("err-en", failed);
-    if (failed) { n.vi.textContent = s.en || ""; n.vi.title = "Chưa dịch được (" + s.error + ") — hiển thị bản gốc tiếng Anh"; }
+    if (failed) { n.vi.textContent = s.en || ""; n.vi.title = ui("notTranslated").replace("{e}", s.error); }
     if (s.done && s.flags && s.flags.length) {
       n.flag = el("span", "flag", "⚠");
-      n.flag.title = "Kiểm tra thuật ngữ: " + s.flags.join(", ");
+      n.flag.title = ui("checkTerm") + s.flags.join(", ");
       n.vi.after(n.flag);
     }
   }
@@ -278,24 +324,21 @@
   function setStatus(st) {
     $("demo").style.display = st.demo ? "inline-block" : "none";
     if (st.display_style && st.display_style !== layout) { layout = st.display_style; rerender(); }
+    if (st.mode && st.mode !== uiMode) applyUiMode(st.mode);
     $("empty").textContent = {
-      connecting: "Đang kết nối… vui lòng chờ trong giây lát.",
-      paused: "Đang tạm dừng.",
-      error: "Mất kết nối nhận dạng giọng nói. Đang thử lại…",
-    }[st.phase] || "Sẵn sàng. Bản dịch sẽ xuất hiện khi diễn giả bắt đầu nói.";
+      connecting: ui("emptyConnecting"), paused: ui("emptyPaused"), error: ui("emptyError"),
+    }[st.phase] || ui("emptyReady");
     document.body.classList.toggle("hide-en", st.show_english === false);
-    $("footnote").textContent = st.show_english === false
-      ? "Bản dịch tự động bằng AI. Có thể có sai sót."
-      : "Bản dịch tự động bằng AI. Có thể có sai sót — đối chiếu với tiếng Anh bên dưới mỗi dòng.";
+    $("footnote").textContent = st.show_english === false ? ui("footOnly") : ui("footBilingual");
     const dot = $("dot"), label = $("state");
     dot.className = "dot";
-    if (st.paused) { dot.classList.add("warn"); label.textContent = "Tạm dừng"; return; }
+    if (st.paused) { dot.classList.add("warn"); label.textContent = ui("paused"); return; }
     switch (st.asr_state) {
-      case "connected": dot.classList.add("ok"); label.textContent = "Đang dịch trực tiếp"; break;
+      case "connected": dot.classList.add("ok"); label.textContent = ui("live"); break;
       case "connecting": case "reconnecting": case "starting":
-        dot.classList.add("warn"); label.textContent = "Đang kết nối lại…"; break;
-      case "paused": dot.classList.add("warn"); label.textContent = "Tạm dừng"; break;
-      default: dot.classList.add("bad"); label.textContent = "Mất kết nối nhận dạng giọng nói";
+        dot.classList.add("warn"); label.textContent = ui("reconnecting"); break;
+      case "paused": dot.classList.add("warn"); label.textContent = ui("paused"); break;
+      default: dot.classList.add("bad"); label.textContent = ui("asrLost");
     }
   }
 
@@ -305,6 +348,7 @@
         data.clear();
         msg.segments.forEach((s) => data.set(s.id, { ...s }));
         if (msg.status && msg.status.display_style) layout = msg.status.display_style;
+        if (msg.status && msg.status.mode) applyUiMode(msg.status.mode);
         draftText = msg.draft || "";
         rerender();
         interim.textContent = msg.interim || "";
@@ -312,7 +356,8 @@
         break;
       case "segment_start":
         draftText = "";
-        upsert({ id: msg.id, en: msg.en, vi: "", done: false, t: msg.t, placeholder: msg.placeholder || "" });
+        upsert({ id: msg.id, en: msg.en, vi: "", done: false, t: msg.t, placeholder: msg.placeholder || "",
+                 mode: msg.mode || "en-vi" });
         break;
       case "draft": showDraft(msg.vi); break;
       case "delta": {
@@ -336,7 +381,7 @@
     ws.onopen = () => { delay = 500; };
     ws.onmessage = (e) => { try { handle(JSON.parse(e.data)); } catch (err) { console.error(err); } };
     ws.onclose = () => {
-      $("dot").className = "dot bad"; $("state").textContent = "Mất kết nối máy chủ, đang thử lại…";
+      $("dot").className = "dot bad"; $("state").textContent = ui("serverLost");
       setTimeout(connect, delay); delay = Math.min(delay * 2, 5000);
     };
   }

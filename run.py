@@ -124,17 +124,20 @@ def print_summary(path: Path, m: dict) -> None:
 
 
 async def cmd_translate(settings: Settings, text: str) -> int:
-    from v2t.glossary import load_glossary, missing_terms
+    from v2t.glossary import load_glossary, missing_terms, term_label
     from v2t.translator import make_translator
 
     terms = load_glossary(settings.glossary_path)
     tr = make_translator(settings, terms)
+    mode = settings.mode
+    src, dst = ("VI", "EN") if mode == "vi-en" else ("EN", "VI")
 
     async def on_delta(t: str) -> None:
         print(t, end="", flush=True)
 
-    print(f"Translator: {settings.translator} · model: {tr.model}\nEN: {text}\nVI: ", end="", flush=True)
-    result = await tr.translate(text, on_delta)
+    print(f"Translator: {settings.translator} · model: {tr.model} · mode: {mode}\n{src}: {text}\n{dst}: ",
+          end="", flush=True)
+    result = await tr.translate(text, on_delta, mode=mode)
     print()
     if result.error:
         print(f"ERROR: {result.error}")
@@ -142,13 +145,13 @@ async def cmd_translate(settings: Settings, text: str) -> int:
     if result.refused:
         print("Translation declined.")
         return 1
-    flags = [t.main_en for t in missing_terms(text, result.vietnamese, terms)]
+    flags = [term_label(t, mode) for t in missing_terms(text, result.vietnamese, terms, mode)]
     u = tr.usage
     print(f"\nFirst word after {result.first_token_ms} ms, done after {result.latency_ms} ms"
           f" | tokens in={u.input_tokens} out={u.output_tokens} cache_read={u.cache_read_tokens}"
           f" cache_write={u.cache_write_tokens} | cost ${u.cost_usd:.5f}")
     if flags:
-        print(f"Glossary check: missing Vietnamese term for {flags}")
+        print(f"Glossary check: missing translated term for {flags}")
     return 0
 
 
@@ -197,7 +200,10 @@ def main() -> int:
     parser.add_argument("--report", type=Path, metavar="SESSION.jsonl", help="rebuild the report for a session")
     parser.add_argument("--print-script", action="store_true", help="print the 5-minute script to read aloud")
     parser.add_argument("--list-devices", action="store_true", help="list audio input devices and exit")
-    parser.add_argument("--translate", metavar="TEXT", help="translate one English text with Claude and exit")
+    parser.add_argument("--translate", metavar="TEXT", help="translate one text and exit (direction: --mode)")
+    parser.add_argument("--mode", choices=("en-vi", "vi-en"),
+                        help="translation direction at start: en-vi = foreign speaker (default from .env MODE), "
+                             "vi-en = Vietnamese speaker. Can be switched live on the control page")
     parser.add_argument("--port", type=int, help="web server port (default from .env, 8000)")
     parser.add_argument("--host", help="web server host (default 0.0.0.0 = reachable on the LAN)")
     parser.add_argument("-v", "--verbose", action="store_true")
@@ -212,6 +218,8 @@ def main() -> int:
         settings.port = args.port
     if args.host:
         settings.host = args.host
+    if args.mode:
+        settings.mode = args.mode
     reference = None if args.no_reference else (args.reference or ("demo" if args.measure else None))
 
     if args.list_devices:

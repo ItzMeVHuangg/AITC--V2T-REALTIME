@@ -67,13 +67,16 @@ class Hub:
         self._draft = vi
         await self._broadcast({"type": "draft", "vi": vi})
 
-    async def segment_start(self, seg_id: int, en: str, placeholder: str = "") -> None:
+    async def segment_start(self, seg_id: int, en: str, placeholder: str = "", mode: str = "en-vi") -> None:
+        """A new phrase. Field names are historical: "en" is the speaker's original text and "vi"
+        the translation, whichever the direction (mode "en-vi" or "vi-en")."""
         t = int(time.time() * 1000)
-        self._segments[seg_id] = {"id": seg_id, "en": en, "vi": "", "done": False, "flags": [], "t": t}
+        self._segments[seg_id] = {"id": seg_id, "en": en, "vi": "", "done": False, "flags": [], "t": t,
+                                  "mode": mode}
         while len(self._segments) > HISTORY_SEGMENTS:
             self._segments.popitem(last=False)
         await self._broadcast({"type": "segment_start", "id": seg_id, "en": en, "t": t,
-                               "placeholder": placeholder})
+                               "placeholder": placeholder, "mode": mode})
 
     async def segment_delta(self, seg_id: int, text: str) -> None:
         if seg_id in self._segments:
@@ -104,8 +107,17 @@ class Hub:
                 self._clients.discard(ws)
 
 
+# Phrases are translated in parallel and can finish out of order. The readable .txt waits for the
+# earlier phrases so it reads in spoken order, but never for more than this many later phrases.
+TXT_REORDER_WINDOW = 8
+
+
 class TranscriptWriter:
-    """Appends every translated segment to a .jsonl file and a readable .txt file, flushed immediately."""
+    """Appends every translated segment to a .jsonl file and a readable .txt file, flushed immediately.
+
+    The .txt is written in phrase order (a short phrase can finish translating before the longer one
+    said just before it); the .jsonl is written as each phrase completes and carries the phrase id.
+    """
 
     def __init__(self, directory: Path) -> None:
         directory.mkdir(parents=True, exist_ok=True)
@@ -114,6 +126,8 @@ class TranscriptWriter:
         self.txt_path = directory / f"session_{stamp}.txt"
         self._jsonl = self.jsonl_path.open("a", encoding="utf-8")
         self._txt = self.txt_path.open("a", encoding="utf-8")
+        self._txt_next = 1                   # id of the next phrase the .txt is waiting for
+        self._txt_waiting: dict[int, str] = {}
 
     @property
     def summary_path(self) -> Path:
@@ -129,9 +143,25 @@ class TranscriptWriter:
                   "flags": flags, "model": model, "latency_ms": latency_ms, "error": error, **extra}
         self._jsonl.write(json.dumps(record, ensure_ascii=False) + "\n")
         self._jsonl.flush()
-        self._txt.write(f"[{now:%H:%M:%S}] EN: {en}\n           VI: {vi or '(' + (error or 'no translation') + ')'}\n\n")
+        src, dst = ("VI", "EN") if extra.get("mode") == "vi-en" else ("EN", "VI")
+        entry = f"[{now:%H:%M:%S}] {src}: {en}\n           {dst}: {vi or '(' + (error or 'no translation') + ')'}\n\n"
+        if seg_id < self._txt_next:  # very late (it was skipped): write it now rather than lose it
+            self._txt.write(entry)
+        else:
+            self._txt_waiting[seg_id] = entry
+        self._write_txt_in_order()
+
+    def _write_txt_in_order(self, everything: bool = False) -> None:
+        while self._txt_waiting:
+            if self._txt_next not in self._txt_waiting:
+                if not everything and len(self._txt_waiting) < TXT_REORDER_WINDOW:
+                    break
+                self._txt_next = min(self._txt_waiting)  # a phrase never came back: stop waiting for it
+            self._txt.write(self._txt_waiting.pop(self._txt_next))
+            self._txt_next += 1
         self._txt.flush()
 
     def close(self) -> None:
+        self._write_txt_in_order(everything=True)
         self._jsonl.close()
         self._txt.close()

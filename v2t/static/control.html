@@ -45,6 +45,13 @@
   .banner.connecting, .banner.paused { color: var(--warn); }
   .banner.error, .banner.offline { color: var(--bad); }
   @keyframes pulse { 50% { opacity: .65; } }
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 0; }
+  .modes button { padding: 14px 16px; text-align: left; border-width: 2px; }
+  .modes button b { display: block; font-size: 1.25rem; letter-spacing: .02em; }
+  .modes button span { display: block; color: var(--muted); font-size: 0.85rem; margin-top: 2px; }
+  .modes button.active { border-color: var(--accent); background: var(--accent); color: #fff; }
+  .modes button.active span { color: #fff; opacity: .9; }
+  @media (max-width: 520px) { .modes { grid-template-columns: 1fr; } }
   table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
   td { padding: 3px 0; } td:last-child { text-align: right; }
 </style>
@@ -56,10 +63,19 @@
 
   <div id="banner" class="banner connecting">⏳ Starting… / Đang khởi động…</div>
 
+  <div class="modes" role="group" aria-label="Translation direction">
+    <button id="mode-en-vi" data-mode="en-vi" title="Speaker talks English; screens show Vietnamese">
+      <b>EN → VI</b><span>Diễn giả nước ngoài · foreign speaker</span>
+    </button>
+    <button id="mode-vi-en" data-mode="vi-en" title="Speaker talks Vietnamese; screens show English">
+      <b>VI → EN</b><span>Diễn giả Việt Nam · Vietnamese speaker</span>
+    </button>
+  </div>
+
   <div class="actions">
     <button id="pause" class="primary">Pause</button>
     <button id="reload">Reload glossary &amp; key terms</button>
-    <button id="english" title="Show or hide the English original on every display">English: on</button>
+    <button id="english" title="Show or hide the speaker's original words under each translated line, on every display">Original: on</button>
     <button id="style" title="Flowing paragraphs or one line per phrase">Layout: paragraphs</button>
     <a href="/" target="_blank"><button>Open display page</button></a>
     <span id="msg"></span>
@@ -74,8 +90,10 @@
       <div class="small" id="source"></div>
     </div>
     <div class="card">
-      <h2>Translation</h2>
-      <div class="big" id="latency">–</div>
+      <h2>Delay: speech → screen</h2>
+      <div class="big" id="delay" title="From the first word of a phrase being spoken until its translation is complete on screen, average of the last 20 phrases">–</div>
+      <div class="small" id="delayDetail"></div>
+      <div class="small" id="latency"></div>
       <div class="small" id="model"></div>
       <div class="small" id="queue"></div>
     </div>
@@ -131,9 +149,16 @@
   let layout = "paragraph";
   $("style").onclick = () => post(`/api/display-style/${layout === "paragraph" ? "lines" : "paragraph"}`,
                                   layout === "paragraph" ? "Layout: lines" : "Layout: paragraphs");
+  let mode = "en-vi";
+  document.querySelectorAll(".modes button").forEach((b) => {
+    b.onclick = () => {
+      if (b.dataset.mode === mode) return;
+      post(`/api/mode/${b.dataset.mode}`, b.dataset.mode === "vi-en" ? "Mode: VI → EN" : "Mode: EN → VI");
+    };
+  });
   let showEnglish = true;
   $("english").onclick = () => post(`/api/show-english/${showEnglish ? "off" : "on"}`,
-                                    showEnglish ? "English hidden" : "English shown");
+                                    showEnglish ? "Original hidden" : "Original shown");
 
   const fmtTime = (s) => `${Math.floor(s / 3600)}h ${String(Math.floor(s / 60) % 60).padStart(2, "0")}m`;
 
@@ -156,8 +181,13 @@
     $("pause").textContent = paused ? "Resume" : "Pause";
     layout = s.display_style || "paragraph";
     $("style").textContent = layout === "paragraph" ? "Layout: paragraphs" : "Layout: one line per phrase";
+    mode = s.mode || "en-vi";
+    document.querySelectorAll(".modes button").forEach((b) => {
+      b.classList.toggle("active", b.dataset.mode === mode);
+      b.setAttribute("aria-pressed", b.dataset.mode === mode);
+    });
     showEnglish = s.show_english !== false;
-    $("english").textContent = showEnglish ? "English: on (bilingual)" : "English: off (Vietnamese only)";
+    $("english").textContent = showEnglish ? "Original: on (bilingual)" : "Original: off (translation only)";
     const asr = $("asr");
     asr.textContent = s.paused ? "paused" : s.asr_state;
     asr.className = "big " + (s.paused ? "warn" : s.asr_state === "connected" ? "ok" : s.asr_state === "error" ? "bad" : "warn");
@@ -165,8 +195,13 @@
     const pct = Math.max(0, Math.min(100, (s.level_db + 60) / 60 * 100));
     $("level").style.width = pct + "%";
     $("source").textContent = `Input: ${s.source}${s.dropped_audio_chunks ? ` · dropped audio chunks: ${s.dropped_audio_chunks}` : ""}`;
-    $("latency").textContent = s.avg_latency_ms != null ? (s.avg_latency_ms / 1000).toFixed(1) + " s" : "–";
-    $("model").textContent = `${s.model} · first word ${s.avg_first_token_ms != null ? (s.avg_first_token_ms / 1000).toFixed(2) + " s" : "–"} · ${s.segments} segments` + (s.drafts != null ? ` · ${s.drafts} live drafts` : "");
+    const sec = (ms) => (ms / 1000).toFixed(1) + " s";
+    $("delay").textContent = s.avg_delay_ms != null ? sec(s.avg_delay_ms) : "–";
+    $("delay").className = "big " + (s.avg_delay_ms == null ? "" : s.avg_delay_ms <= 5000 ? "ok" : s.avg_delay_ms <= 8000 ? "warn" : "bad");
+    $("delayDetail").textContent = s.max_delay_ms != null
+      ? `first word of a phrase → translation done · last 20 phrases, worst ${sec(s.max_delay_ms)}` : "";
+    $("latency").textContent = s.avg_latency_ms != null ? `Translation step alone: ${sec(s.avg_latency_ms)}` : "";
+    $("model").textContent = `${s.asr_model || ""} → ${s.model} · first word ${s.avg_first_token_ms != null ? (s.avg_first_token_ms / 1000).toFixed(2) + " s" : "–"} · ${s.segments} segments` + (s.drafts != null ? ` · ${s.drafts} live drafts` : "");
     $("queue").textContent = s.queue ? `Waiting to translate: ${s.queue}` : "";
     $("flagged").textContent = s.flagged;
     $("errors").textContent = s.errors ? `Errors: ${s.errors} · last: ${s.last_error}` : "No errors";

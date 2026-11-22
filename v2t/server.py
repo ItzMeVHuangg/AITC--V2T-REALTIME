@@ -12,6 +12,7 @@ import segno
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response
 
+from .config import MODES
 from .hub import Hub
 from .pipeline import Pipeline
 
@@ -96,6 +97,15 @@ def create_app(pipeline_factory, port: int) -> FastAPI:
             raise HTTPException(400, "Use /api/display-style/paragraph or /api/display-style/lines")
         await state["pipeline"].set_display_style(style)
         return {"display_style": style}
+
+    @app.post("/api/mode/{mode}")
+    async def set_mode(mode: str, request: Request) -> dict:
+        """Translation direction: en-vi (foreign speaker) or vi-en (Vietnamese speaker)."""
+        require_local(request)
+        if mode not in MODES:
+            raise HTTPException(400, "Use /api/mode/en-vi or /api/mode/vi-en")
+        await state["pipeline"].set_mode(mode)
+        return {"mode": mode}
 
     @app.post("/api/reload")
     async def reload(request: Request) -> dict:

@@ -46,8 +46,9 @@ def test_gemini_streams_text_and_sends_glossary():
         deltas.append(t)
 
     result = asyncio.run(tr.translate("Repair the aneurysm.", on_delta))
-    assert result.vietnamese == "Sửa túi phình (aneurysm)."
-    assert deltas == ["Sửa túi phình ", "(aneurysm)."]  # thought parts are not shown
+    # The English term in brackets is removed, also while streaming (doctors asked for Vietnamese only).
+    assert result.vietnamese == "Sửa túi phình."
+    assert "".join(deltas) == "Sửa túi phình."  # thought parts are not shown
     assert result.first_token_ms is not None and result.error is None
     assert result.input_tokens == 800 and result.output_tokens == 15
     assert ":streamGenerateContent" in seen["url"] and "alt=sse" in seen["url"]

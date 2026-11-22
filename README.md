@@ -1,6 +1,11 @@
 # V2T-REALTIME
 
-Real-time **English speech → Vietnamese text** for medical meetings. Doctors read the Vietnamese translation live on a projector or on their phones, with the English original under each line.
+Real-time speech translation for medical meetings, in both directions:
+
+- **EN → VI** (foreign speaker): Vietnamese doctors read the Vietnamese translation live on a projector or on their phones, with the English original under each line.
+- **VI → EN** (Vietnamese speaker): foreign guests read the English translation, with the Vietnamese original under each line. The display page switches its own labels to English.
+
+The operator switches direction with the **EN → VI / VI → EN** buttons on the control page whenever the speaker changes. Speech recognition reconnects in the new language in about a second. Medical terms appear in the target language only, with no source-language term in brackets.
 
 ```
 Audio input ──► Deepgram Nova-3 Medical ──► phrase segmenter ──► Claude (glossary + context) ──► display page
@@ -12,10 +17,11 @@ Audio input ──► Deepgram Nova-3 Medical ──► phrase segmenter ──�
 
 | Step | Service | Why |
 |---|---|---|
-| Speech recognition | **Deepgram Nova-3 Medical** | Medical model, very low delay, key-term boosting, ~$0.46/hour |
+| Speech recognition (English) | **Deepgram Nova-3 Medical** | Medical model, very low delay, key-term boosting, ~$0.46/hour |
+| Speech recognition (Vietnamese) | **OpenAI gpt-transcribe**, on pieces cut at the speaker's pauses | On a real Vietnamese neurosurgery lecture it got the medical terms right ("nhồi máu não ác tính", "Glasgow 11 điểm") where Deepgram Vietnamese got most of them wrong. ~$0.27/hour |
 | Translation | **Claude Sonnet 5.5** (switchable to Haiku 5.5) | Natural Vietnamese, follows the glossary, fixes misheard terms. Thinking is off and effort is low for speed |
 
-Expected delay is about 1.5–3 s after each phrase. Expected cost is about **$1–1.50 (~26,000–40,000 VND) per meeting hour** with Sonnet 5.5, or less with Haiku 5.5.
+Measured delay from a word being spoken to its translation on screen: about 4.5 s median and 5.3 s for 90% of phrases, even when the speaker never pauses (see section 8). Expected cost is about **$1–1.50 (~26,000–40,000 VND) per meeting hour** with Sonnet 5.5, or less with Haiku 5.5.
 
 ---
 
@@ -105,6 +111,24 @@ To measure a **real recorded talk** instead of the script (no accuracy score, ev
 
 To rebuild a report later: `python run.py --report transcripts/session_<time>.jsonl --reference demo`.
 
+## 3c. Measure accuracy and real delay on any recording
+
+```powershell
+python measure_delay.py "lecture.mp4" --mode vi-en          # Vietnamese speaker
+python measure_delay.py "talk.wav" --mode en-vi --seconds 180   # English speaker, first 3 minutes
+```
+
+Plays the file in real time through the real APIs, exactly like live use (watch it at http://localhost:8001). At the end it prints the delay from a word being spoken until its translation is complete on screen, and saves `transcripts/delay_<time>.md`: every phrase with when it was said, its delay, what was recognised, the translation, and an empty **Error?** column for a doctor to mark mistakes. Reads video and audio files if `imageio-ffmpeg` is installed (`pip install imageio-ffmpeg`).
+
+During live use, the control page shows the same figure as **Delay: speech → screen** (average of the last 20 phrases, green up to 5 s), and every line of `transcripts/session_*.jsonl` records its `delay_ms`. Checked against `measure_delay.py` on the same recording: 6.2 s vs 6.1 s.
+
+Measured on 2026-11-22 (OpenAI gpt-transcribe / Deepgram + gpt-6-luna):
+
+| Mode | Oldest word of a phrase → translation complete (median / 90%) | Last word → complete (median) | Cost of 2 min |
+|---|---|---|---|
+| VI → EN (real Vietnamese lecture, `VI_PIECE_MAX_MS=3500`) | 5.2 s / 5.7 s | 2.7 s | ~180 VND |
+| EN → VI (English lecture) | 4.8 s / 5.4 s | 2.4 s | ~750 VND (incl. live drafts) |
+
 ## 4. Run it
 
 ```powershell
@@ -112,7 +136,13 @@ python run.py --list-devices      # find your audio input number
 python run.py --device 3          # live, from input device #3
 python run.py                     # live, from the default input device
 python run.py --wav talk.wav      # rehearsal: play a WAV file as if it were live
+python run.py --device 3 --mode vi-en   # start with a Vietnamese speaker (VI → EN)
+python run.py --mode vi-en --translate "Hôm nay tôi trình bày về thoát vị đĩa đệm."   # test one sentence
 ```
+
+### Switching speaker language
+
+On the control page, press **EN → VI** when a foreign speaker takes the microphone and **VI → EN** when a Vietnamese speaker does. What was already said is still translated in the old direction. Display pages start a new paragraph and switch their labels (Vietnamese labels for EN → VI, English labels for VI → EN). In VI → EN mode, the glossary is used in reverse (Vietnamese → English), and its Vietnamese terms are given to gpt-transcribe as spelling hints, together with the last thing the speaker said. **Add the session's key Vietnamese terms to `config/glossary.csv` from the speaker's slides**: this made the biggest difference to accuracy in testing. There is no grey "being spoken" line in this mode; each piece appears when the speaker pauses (every 1.5–3.5 s).
 
 When it starts, the console prints:
 
@@ -178,13 +208,28 @@ Every segment is saved immediately to `transcripts/session_<date>_<time>.txt` (r
 | Setting | Default | Effect |
 |---|---|---|
 | `CLAUDE_MODEL` | `claude-sonnet-5-5` | `claude-haiku-5-5` is faster and about 10× cheaper, with slightly less natural Vietnamese. Compare both in rehearsal |
-| `ENDPOINTING_MS` | `400` | Silence that ends a phrase. Lower is faster with shorter phrases; higher gives more complete phrases and better translation |
-| `MAX_SEGMENT_WORDS` | `28` | Forces a translation when a speaker talks without pausing |
-| `CONTEXT_SEGMENTS` | `3` | Previous segments sent as context. Keeps request size, and so cost and speed, constant all day |
+| `MODE` | `en-vi` | Direction at start: `en-vi` for a foreign speaker, `vi-en` for a Vietnamese speaker. Switch live with the **EN → VI / VI → EN** buttons on the control page |
+| `MAX_SEGMENT_AGE_MS` | `2500` | **Delay cap.** When a speaker talks without stopping, what they said is sent for translation after at most this long, even mid-sentence (cut at a comma if possible, never right after "the / and / of …"). Lower means less delay but choppier translation. 2500–4000 is sensible |
+| `ENDPOINTING_MS` | `300` | Silence that counts as a pause. Lower is faster with shorter phrases; higher gives more complete phrases and better translation |
+| `MAX_SEGMENT_WORDS` | `12` | Splits a phrase at the last comma once it is this long |
+| `CONTEXT_SEGMENTS` | `4` | Previous segments sent as context (kept separately for each direction). Keeps request size, and so cost and speed, constant all day |
+| `VI_ASR` | `openai` | Speech recognition for Vietnamese speakers: `openai` (gpt-transcribe, accurate, needs `OPENAI_API_KEY`) or `deepgram` (Nova-3, gets most Vietnamese medical terms wrong) |
+| `VI_PIECE_MAX_MS` | `3500` | Longest piece sent to gpt-transcribe. Measured on a real lecture (oldest word → translation done, median): `3500` → 5.2 s; `4500` → 6.2 s, a few more terms right; `6000` → 7.6 s, almost every term right |
+| `DEEPGRAM_MODEL_VI` | `nova-3` | Only with `VI_ASR=deepgram`. `nova-3-medical` is English only |
 | `DEEPGRAM_MODEL` | `nova-3-medical` | Change to `nova-3` if the medical model is unavailable on your account |
-| `SHOW_ENGLISH` | `true` | `false` shows Vietnamese only. Can also be switched live with the **English: on/off** button on the control page, for every open display |
+| `SHOW_ENGLISH` | `true` | `false` shows the translation only, without the speaker's original words. Can also be switched live with the **Original: on/off** button on the control page, for every open display |
 | `LIVE_DRAFT` / `DRAFT_INTERVAL_MS` | `true` / `1200` | Provisional translation while the speaker is still talking; see `.env.example` |
-| `HOLD_INCOMPLETE_MS` | `2000` | How long to wait for an unfinished sentence before translating it anyway |
+| `HOLD_INCOMPLETE_MS` | `1200` | After the speaker goes silent, how long to wait for an unfinished sentence before translating it anyway |
+
+**Measured delay** (2 minutes of the 2026-11-19 test lecture, Deepgram + gpt-6-luna, from a word being spoken to its translation being complete on screen; for each phrase, measured from its oldest word):
+
+| | Before (2026-11-19 settings) | Now |
+|---|---|---|
+| Median | 6.7 s | 4.5 s |
+| 90% of phrases within | 11.4 s | 5.3 s |
+| Worst | 14.0 s | 6.3 s |
+
+The translator itself takes under 1 s. The rest is speech recognition finishing the words, plus waiting for a phrase.
 
 Costs on the control page are **estimates** based on list prices in [v2t/translator.py](v2t/translator.py) and [v2t/pipeline.py](v2t/pipeline.py). Check the real usage in the Deepgram and Anthropic dashboards.
 
@@ -205,9 +250,10 @@ Costs on the control page are **estimates** based on list prices in [v2t/transla
 run.py                 command-line entry point
 v2t/config.py          settings from .env
 v2t/audio.py           input device / WAV file capture, level meter
-v2t/asr_deepgram.py    Deepgram streaming client (reconnect, keep-alive, pause)
+v2t/asr_deepgram.py    Deepgram streaming client (reconnect, keep-alive, pause), English speakers
+v2t/asr_chunked.py     Vietnamese speakers: cuts audio at pauses, gpt-transcribe with glossary + context
 v2t/segmenter.py       groups recognized words into phrases
-v2t/translator.py      Claude translation (streaming, cached glossary prompt, fallback)
+v2t/translator.py      EN↔VI translation: Claude / Gemini / OpenAI (streaming, glossary prompt per direction, bracket filter)
 v2t/glossary.py        glossary/key-term loading and the glossary check
 v2t/pipeline.py        wires everything together, status and cost estimate
 v2t/hub.py             pushes updates to pages, writes transcripts

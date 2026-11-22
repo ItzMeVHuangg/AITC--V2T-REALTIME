@@ -27,6 +27,18 @@ def _path(name: str, default: str) -> Path:
     return p if p.is_absolute() else ROOT / p
 
 
+# Translation directions. "en-vi": a foreign speaker, Vietnamese text on screen.
+# "vi-en": a Vietnamese speaker, English text on screen. Switchable live on the control page.
+MODES = ("en-vi", "vi-en")
+
+
+def _mode(value: str) -> str:
+    value = value.lower().replace("_", "-").replace(">", "-")
+    if value not in MODES:
+        raise ValueError(f"MODE={value!r}: use 'en-vi' (English speaker) or 'vi-en' (Vietnamese speaker)")
+    return value
+
+
 @dataclass
 class Settings:
     deepgram_api_key: str
@@ -40,12 +52,19 @@ class Settings:
     claude_model: str
     claude_effort: str
     meeting_topic: str
+    mode: str
     deepgram_model: str
     deepgram_language: str
+    deepgram_model_vi: str
+    vi_asr: str  # "openai" (gpt-transcribe, accurate) or "deepgram" (streaming, weak on Vietnamese terms)
+    vi_asr_model: str
+    vi_asr_topic: str
+    vi_piece_max_ms: int
     endpointing_ms: int
     utterance_end_ms: int
     max_segment_words: int
     hold_incomplete_ms: int
+    max_segment_age_ms: int
     live_draft: bool
     draft_interval_ms: int
     show_english: bool
@@ -75,17 +94,26 @@ class Settings:
                 "MEETING_TOPIC",
                 "Neurosurgery lecture (brain, spine, peripheral nerves) for Vietnamese doctors",
             ),
+            mode=_mode(_str("MODE", "en-vi")),
             deepgram_model=_str("DEEPGRAM_MODEL", "nova-3-medical"),
             deepgram_language=_str("DEEPGRAM_LANGUAGE", "en"),
-            endpointing_ms=_int("ENDPOINTING_MS", 400),
+            # nova-3-medical is English only; Vietnamese uses the general Nova-3 model.
+            deepgram_model_vi=_str("DEEPGRAM_MODEL_VI", "nova-3"),
+            vi_asr=_str("VI_ASR", "openai").lower(),
+            vi_asr_model=_str("VI_ASR_MODEL", "gpt-transcribe"),
+            vi_asr_topic=_str("VI_ASR_TOPIC",
+                              "Bài giảng y khoa chuyên ngành phẫu thuật thần kinh bằng tiếng Việt, tại hội nghị bác sĩ."),
+            vi_piece_max_ms=_int("VI_PIECE_MAX_MS", 3500),
+            endpointing_ms=_int("ENDPOINTING_MS", 300),
             utterance_end_ms=_int("UTTERANCE_END_MS", 1000),
-            max_segment_words=_int("MAX_SEGMENT_WORDS", 20),
-            hold_incomplete_ms=_int("HOLD_INCOMPLETE_MS", 2000),
+            max_segment_words=_int("MAX_SEGMENT_WORDS", 12),
+            hold_incomplete_ms=_int("HOLD_INCOMPLETE_MS", 1200),
+            max_segment_age_ms=_int("MAX_SEGMENT_AGE_MS", 2500),
             live_draft=_str("LIVE_DRAFT", "true").lower() in ("1", "true", "yes", "on"),
             draft_interval_ms=_int("DRAFT_INTERVAL_MS", 1200),
             show_english=_str("SHOW_ENGLISH", "true").lower() in ("1", "true", "yes", "on"),
             display_style=_str("DISPLAY_STYLE", "paragraph").lower(),
-            context_segments=_int("CONTEXT_SEGMENTS", 3),
+            context_segments=_int("CONTEXT_SEGMENTS", 4),
             glossary_path=_path("GLOSSARY_PATH", "config/glossary.csv"),
             keyterms_path=_path("KEYTERMS_PATH", "config/keyterms.txt"),
             transcripts_dir=_path("TRANSCRIPTS_DIR", "transcripts"),

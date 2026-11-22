@@ -7,3 +7,4 @@ python-dotenv>=1.0
 sounddevice>=0.4.6
 segno>=1.6
 pytest>=8
+imageio-ffmpeg>=0.5  # optional: lets measure_delay.py read video/mp3 files (bundles ffmpeg)

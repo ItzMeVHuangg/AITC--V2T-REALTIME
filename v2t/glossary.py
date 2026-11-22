@@ -61,14 +61,17 @@ def load_glossary(path: Path) -> list[Term]:
     return terms
 
 
-def load_keyterms(path: Path, glossary: list[Term]) -> list[str]:
-    """Key terms for speech recognition: extra terms file + every English glossary variant.
+def load_keyterms(path: Path, glossary: list[Term], lang: str = "en") -> list[str]:
+    """Key terms for speech recognition, in the speaker's language.
 
+    English ("en"): extra terms file + every English glossary variant.
+    Vietnamese ("vi"): every Vietnamese glossary variant + the extra terms file (names, drugs and
+    devices that Vietnamese doctors usually say in English).
     Deduplicated (case-insensitive), order preserved, trimmed to fit Deepgram's limit.
     """
-    candidates = [ln.strip() for ln in _data_lines(path)]
-    for term in glossary:
-        candidates.extend(term.en)
+    extra = [ln.strip() for ln in _data_lines(path)]
+    from_glossary = [v for term in glossary for v in (term.vi if lang == "vi" else term.en)]
+    candidates = from_glossary + extra if lang == "vi" else extra + from_glossary
 
     seen: set[str] = set()
     result: list[str] = []
@@ -92,13 +95,19 @@ def estimate_tokens(term: str) -> int:
     return sum(max(1, -(-len(word) // 4)) for word in term.split())
 
 
-def glossary_prompt_block(terms: list[Term]) -> str:
-    """Glossary as text for the translator prompt (stable order, so it caches)."""
+def glossary_prompt_block(terms: list[Term], mode: str = "en-vi") -> str:
+    """Glossary as text for the translator prompt (stable order, so it caches).
+
+    "en-vi": English → Vietnamese. "vi-en": Vietnamese → English.
+    """
     lines = []
     for t in terms:
-        en = " / ".join(t.en)
-        alt = f" (also acceptable: {', '.join(t.vi[1:])})" if len(t.vi) > 1 else ""
-        lines.append(f"- {en} → {t.main_vi}{alt}")
+        if mode == "vi-en":
+            alt = f" (also acceptable: {', '.join(t.en[1:])})" if len(t.en) > 1 else ""
+            lines.append(f"- {' / '.join(t.vi)} → {t.main_en}{alt}")
+        else:
+            alt = f" (also acceptable: {', '.join(t.vi[1:])})" if len(t.vi) > 1 else ""
+            lines.append(f"- {' / '.join(t.en)} → {t.main_vi}{alt}")
     return "\n".join(lines)
 
 
@@ -107,13 +116,20 @@ def _contains(haystack_norm: str, needle: str) -> bool:
     return re.search(pattern, haystack_norm) is not None
 
 
-def terms_in(english: str, terms: list[Term]) -> list[Term]:
-    """Glossary terms whose English form appears in the text."""
-    text = _norm(english)
-    return [t for t in terms if any(_contains(text, v) for v in t.en)]
+def terms_in(text: str, terms: list[Term], lang: str = "en") -> list[Term]:
+    """Glossary terms whose form in `lang` appears in the text."""
+    norm = _norm(text)
+    return [t for t in terms if any(_contains(norm, v) for v in (t.vi if lang == "vi" else t.en))]
 
 
-def missing_terms(english: str, vietnamese: str, terms: list[Term]) -> list[Term]:
-    """Terms spoken in English whose Vietnamese translation is missing from the output."""
-    vi_text = _norm(vietnamese)
-    return [t for t in terms_in(english, terms) if not any(_contains(vi_text, v) for v in t.vi)]
+def missing_terms(source: str, translation: str, terms: list[Term], mode: str = "en-vi") -> list[Term]:
+    """Terms spoken in the source language whose translation is missing from the output."""
+    out = _norm(translation)
+    src_lang = "vi" if mode == "vi-en" else "en"
+    return [t for t in terms_in(source, terms, src_lang)
+            if not any(_contains(out, v) for v in (t.en if mode == "vi-en" else t.vi))]
+
+
+def term_label(term: Term, mode: str = "en-vi") -> str:
+    """How a flagged term is named on screen: in the speaker's language."""
+    return term.main_vi if mode == "vi-en" else term.main_en

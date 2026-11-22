@@ -49,8 +49,9 @@ def test_openai_streams_text_and_sends_glossary():
         deltas.append(t)
 
     result = asyncio.run(tr.translate("Repair the aneurysm.", on_delta))
-    assert result.vietnamese == "Sửa túi phình (aneurysm)."
-    assert deltas == ["Sửa túi phình ", "(aneurysm)."]
+    # The English term in brackets is removed, also while streaming (doctors asked for Vietnamese only).
+    assert result.vietnamese == "Sửa túi phình."
+    assert "".join(deltas) == "Sửa túi phình."
     assert result.error is None and result.first_token_ms is not None
     assert result.input_tokens == 200 and result.cache_read_tokens == 600 and result.output_tokens == 12
     assert result.cost_usd > 0

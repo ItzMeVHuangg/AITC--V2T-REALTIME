@@ -131,7 +131,7 @@ def test_live_draft_shows_provisional_translation_then_clears(tmp_path, monkeypa
     class StubTranslator:
         model, effort, usage = "stub", "-", Usage()
 
-        async def translate(self, segment, on_delta, draft=False):
+        async def translate(self, segment, on_delta, draft=False, mode=None):
             calls.append((segment, draft))
             vi = ("NHÁP: " if draft else "") + segment.upper()
             if not draft:
@@ -192,7 +192,7 @@ def test_parallel_translations_keep_speaking_order(tmp_path, monkeypatch):
     class SlowFirst:
         model, effort, usage = "stub", "-", Usage()
 
-        async def translate(self, segment, on_delta, draft=False):
+        async def translate(self, segment, on_delta, draft=False, mode=None):
             await asyncio.sleep(0.6 if segment.startswith("First") else 0.05)  # first phrase is slow
             finished.append(segment)
             return TranslationResult(segment.upper(), model="stub", latency_ms=1, first_token_ms=1)
@@ -277,6 +277,7 @@ def test_continuous_speech_is_forced_to_finalize_sentence_by_sentence(tmp_path, 
 
     p = asyncio.run(scenario())
     records = [json.loads(x) for x in p.writer.jsonl_path.read_text(encoding="utf-8").splitlines()]
+    records.sort(key=lambda r: r["id"])  # written when each translation finishes (they run in parallel)
     sizes = [len(r["en"].split()) for r in records]
     assert state["finalize_msgs"] >= 3 and p.forced_finals >= 3
     assert " ".join(r["en"] for r in records) == " ".join(talk)  # nothing lost

@@ -51,6 +51,9 @@ class DemoStreamer:
     async def set_keyterms(self, keyterms: list[str]) -> None:
         self.keyterms = keyterms
 
+    async def set_language(self, model: str, language: str, keyterms: list[str]) -> None:
+        self.keyterms = keyterms  # the demo talk is always English
+
     async def stop(self) -> None:
         self._stopped = True
         self._active.set()
