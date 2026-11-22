@@ -181,9 +181,9 @@ def test_glossary_works_in_both_directions():
 def test_vietnamese_key_terms_come_from_the_glossary():
     terms = load_glossary(ROOT / "config" / "glossary.csv")
     vi = load_keyterms(ROOT / "config" / "keyterms.txt", terms, "vi")
-    assert "thoát vị đĩa đệm" in vi
+    assert "vùng sinh động kinh" in vi
     en = load_keyterms(ROOT / "config" / "keyterms.txt", terms, "en")
-    assert "thoát vị đĩa đệm" not in en and "craniotomy" in en
+    assert "vùng sinh động kinh" not in en and "stereoelectroencephalography" in en
 
 
 def test_vietnamese_segmenter_waits_after_a_vietnamese_function_word():
@@ -275,7 +275,7 @@ def test_mode_switch_to_gpt_transcribe_for_vietnamese(tmp_path, monkeypatch):
         p = pipeline_mod.Pipeline(settings, hub, source=SimpleNamespace(sample_rate=44100, channels=1))
         deepgram, chunked = p._asrs["en"], p._asrs["vi"]
         assert p.asr is deepgram and chunked.model == "gpt-transcribe"
-        assert "thoát vị đĩa đệm" in chunked.keyterms  # Vietnamese glossary terms go into its prompt
+        assert "vùng sinh động kinh" in chunked.keyterms  # Vietnamese glossary terms go into its prompt
         worker = asyncio.create_task(p._translate_worker())
         await p.set_mode("vi-en")
         assert p.asr is chunked and not deepgram._active.is_set()  # Deepgram paused: no audio billed

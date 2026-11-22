@@ -1,0 +1,38 @@
+# Stroke and neurocritical care terms used for the 2026-11-22 test talk. NOT loaded by the app.
+# To use them again, copy the lines you need into glossary.csv. Columns: en,vi
+en,vi
+malignant cerebral infarction|malignant MCA infarction|malignant infarction,nhồi máu não ác tính
+cerebral infarction|ischemic stroke|brain infarction,nhồi máu não
+middle cerebral artery occlusion|MCA occlusion,tắc động mạch não giữa
+middle cerebral artery|MCA,động mạch não giữa
+decompressive craniectomy|decompressive hemicraniectomy|hemicraniectomy,mở nửa sọ giảm áp|mở sọ giảm áp
+craniotomy,mở sọ|mở hộp sọ
+midline shift,đè đẩy đường giữa|di lệch đường giữa
+cerebral hemisphere|hemisphere,bán cầu não
+hemiplegia,liệt nửa người
+muscle strength|motor strength,cơ lực
+pupils|pupil,đồng tử
+Glasgow Coma Scale|GCS,thang điểm Glasgow|Glasgow
+coma,hôn mê
+capillary blood glucose,đường máu mao mạch
+magnetic resonance imaging|MRI,cộng hưởng từ|MRI
+computed tomography|CT scan,cắt lớp vi tính|CT
+brain parenchyma,nhu mô não
+cerebral edema|brain edema,phù não
+intracranial pressure,áp lực nội sọ
+prognosis,tiên lượng
+stroke,đột quỵ|tai biến mạch máu não
+hematoma,máu tụ|khối máu tụ
+rales|crackles,ran
+NIH Stroke Scale|NIHSS,thang điểm NIHSS|NIHSS
+DESTINY trial|DESTINY,nghiên cứu DESTINY|DESTINY
+DECIMAL trial|DECIMAL,nghiên cứu DECIMAL|DECIMAL
+HAMLET trial|HAMLET,nghiên cứu HAMLET|HAMLET
+brain herniation|cerebral herniation,tụt kẹt não|thoát vị não
+persistent vegetative state|vegetative state,đời sống thực vật|sống thực vật
+hemianopia,bán manh
+aphasia,mất ngôn ngữ|thất ngôn
+internal carotid artery,động mạch cảnh trong
+thrombus,huyết khối
+atherosclerosis,xơ vữa
+level of consciousness,ý thức|mức độ ý thức

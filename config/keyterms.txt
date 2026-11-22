@@ -3,10 +3,25 @@
 # NOT in the glossary: speaker names, drug names, device names, rare procedures, acronyms.
 # Deepgram allows about 500 tokens of key terms in total. Focus on the 20-50 most important.
 # Update this per session from the speaker's slides, then press "Reload terms".
-neurosurgical
-craniotomy
-laminectomy
-discectomy
-glioblastoma
-meningioma
-subarachnoid hemorrhage
+#
+# 2026-11-23 epilepsy surgery symposium: speakers, institutions, devices, genes.
+Olivier Aron
+Simard-Tremblay
+Chaturbhuj Rathore
+Malla Bhaskara Rao
+Teeradej Srikijvilaikul
+Gagandeep Singh
+Dang Khoa Nguyen
+Tran Thi Phuoc Yen
+Le Thuy Minh An
+Le Quan Anh Tuan
+Vinmec
+Cleveland Clinic
+CHUM
+Medtronic
+Visualase
+AutoGuide
+SCN1A
+CDKL5
+STXBP1
+KCNQ2

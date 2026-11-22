@@ -102,8 +102,17 @@ def test_load_glossary_and_keyterms():
     terms = load_glossary(ROOT / "config" / "glossary.csv")
     assert any(t.main_en == "herniated disc" and t.main_vi == "thoát vị đĩa đệm" for t in terms)
     keyterms = load_keyterms(ROOT / "config" / "keyterms.txt", terms)
-    assert "craniotomy" in keyterms and "neuronavigation" in keyterms
+    assert "stereoelectroencephalography" in keyterms and "Olivier Aron" in keyterms
     assert len({k.casefold() for k in keyterms}) == len(keyterms)
+
+
+def test_keyterms_take_every_main_form_before_spelling_variants(tmp_path):
+    extra = tmp_path / "extra.txt"
+    extra.write_text("Dr Name\n", encoding="utf-8")
+    terms = [Term(("localisation", "localization", "localising"), ("định khu",)),
+             Term(("semiology",), ("triệu chứng học",))]
+    assert load_keyterms(extra, terms) == ["Dr Name", "localisation", "semiology", "localization", "localising"]
+    assert load_keyterms(extra, terms, "vi") == ["định khu", "triệu chứng học", "Dr Name"]
 
 
 def test_glossary_check():
@@ -191,3 +200,15 @@ def test_long_sentence_streams_by_clause_without_a_pause():
     assert s.on_result("Now arachnoid is the high class term for a spider,", True, speech_final=False) == [
         "Now arachnoid is the high class term for a spider,"]
     assert s.on_result("and they call this layer", True, speech_final=False) == []  # short: wait
+
+
+def test_term_inside_a_longer_term_is_not_flagged_on_its_own():
+    terms = [Term(("seizure", "seizures"), ("cơn động kinh", "co giật")),
+             Term(("seizure onset zone",), ("vùng khởi phát cơn",)),
+             Term(("epilepsy",), ("động kinh",)),
+             Term(("epileptogenic zone",), ("vùng sinh động kinh",))]
+    assert missing_terms("Thermocoagulation of the seizure onset zone.", "Đốt nhiệt vùng khởi phát cơn.", terms) == []
+    # Said on its own as well: still checked.
+    assert [t.main_en for t in missing_terms("Seizures came from the seizure onset zone.",
+                                             "Các cơn xuất phát từ vùng khởi phát cơn.", terms)] == ["seizure"]
+    assert missing_terms("xác định vùng sinh động kinh", "to identify the epileptogenic zone", terms, "vi-en") == []

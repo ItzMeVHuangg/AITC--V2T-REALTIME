@@ -2,10 +2,506 @@
 # Columns: en,vi
 # Use | to list alternatives: English variants that may be spoken, or Vietnamese variants that are acceptable.
 # The FIRST Vietnamese variant is the one the translator is told to use.
+# Order matters: speech recognition only boosts about the first 100 terms (English) and the first
+# ~1,400 characters (Vietnamese), so the terms hardest to recognise come first.
 # Have a Vietnamese doctor review this list before the meeting.
+#
+# Set for 2026-11-23: Vinmec × Cleveland Clinic Connected epilepsy surgery symposium
+# (presurgical evaluation, semiology, SEEG, cortical stimulation, RF thermocoagulation, paediatric
+# genetic/metabolic testing). Stroke terms from the 2026-11-22 test are kept in glossary_stroke.csv.
 en,vi
+# --- SEEG and invasive monitoring ---
+stereoelectroencephalography|stereo-EEG|stereo EEG|SEEG,SEEG|điện não đồ nội sọ lập thể
+SEEG-guided radiofrequency thermocoagulation|radiofrequency thermocoagulation|RF thermocoagulation|RF-TC|thermocoagulation,đốt nhiệt sóng cao tần|đốt nhiệt cao tần|đốt nhiệt
+cortical stimulation|electrical cortical stimulation|direct cortical stimulation|electrical stimulation,kích thích vỏ não|kích thích điện vỏ não|kích thích điện
+depth electrode|depth electrodes,điện cực sâu
+subdural grid|subdural grids|subdural electrodes|subdural strips,điện cực lưới dưới màng cứng|điện cực dưới màng cứng
+intracranial EEG|invasive EEG|iEEG,điện não đồ nội sọ
+invasive monitoring|invasive evaluation,theo dõi xâm lấn|đánh giá xâm lấn
+implantation strategy|implantation plan|implantation scheme,chiến lược cấy điện cực|kế hoạch cấy điện cực
+stereotactic|stereotaxy|frameless stereotaxy,định vị lập thể|lập thể
+afterdischarge|afterdischarges,phóng điện sau kích thích|phóng điện sau
+high-frequency oscillations|high frequency oscillations|HFOs|HFO,dao động tần số cao|HFO
+low-voltage fast activity|LVFA,hoạt động nhanh điện thế thấp
+epileptiform discharges|interictal epileptiform discharges|IEDs,phóng điện dạng động kinh
+spike|spikes|spike-and-wave,sóng nhọn|gai nhọn|phức hợp nhọn-sóng
+# --- Zones and networks (presurgical concepts) ---
+epileptogenic zone|EZ,vùng sinh động kinh
+seizure onset zone|SOZ,vùng khởi phát cơn
+irritative zone,vùng kích thích
+symptomatogenic zone,vùng sinh triệu chứng
+epileptogenic network|epileptic network|seizure network,mạng lưới sinh động kinh|mạng lưới động kinh
+eloquent cortex|eloquent areas|eloquent area,vùng vỏ não chức năng|vùng chức năng quan trọng
+presurgical evaluation|pre-surgical evaluation|presurgical workup,đánh giá trước phẫu thuật|lượng giá trước phẫu thuật
+seizure semiology|semiology,triệu chứng học cơn|triệu chứng học
+# --- Seizures ---
+ictal,trong cơn
+interictal,giữa các cơn|giữa cơn
+postictal|post-ictal,sau cơn
+aura|auras,tiền triệu|aura
+automatisms|automatism|oral automatisms,động tác tự động|cử động tự động
+dystonic posturing|dystonic,tư thế loạn trương lực|loạn trương lực
+figure of four|figure-4 sign,dấu hiệu số 4
+hypermotor|hyperkinetic,tăng vận động
+focal to bilateral tonic-clonic|focal to bilateral tonic-clonic seizure,cơn cục bộ tiến triển co cứng-co giật hai bên|co cứng-co giật hai bên
+epileptic spasms|infantile spasms,co thắt động kinh|co thắt nhũ nhi
+Engel class|Engel classification|Engel,phân loại Engel|Engel
+# --- Surgery and treatment ---
+lesionectomy,cắt bỏ tổn thương
+anterior temporal lobectomy|temporal lobectomy|ATL,cắt thùy thái dương trước|cắt thùy thái dương
+selective amygdalohippocampectomy|amygdalohippocampectomy,cắt chọn lọc hạnh nhân-hồi hải mã|cắt hạnh nhân-hồi hải mã
+hemispherotomy,cắt rời bán cầu não|tách bán cầu não
+hemispherectomy|functional hemispherectomy,cắt bán cầu não|cắt bán cầu
+corpus callosotomy|callosotomy,cắt thể chai
+disconnection surgery|disconnection,phẫu thuật cắt kết nối|cắt kết nối
+laser interstitial thermal therapy|LITT|laser ablation,liệu pháp nhiệt laser kẽ|đốt laser|LITT
+neuromodulation,điều biến thần kinh
+vagus nerve stimulation|VNS,kích thích dây thần kinh phế vị|kích thích dây X|VNS
+responsive neurostimulation|RNS,kích thích thần kinh đáp ứng|RNS
+# --- Epilepsy types and causes ---
+mesial temporal lobe epilepsy|MTLE|mesial temporal,động kinh thùy thái dương trong|thái dương trong
+insular epilepsy|insulo-opercular epilepsy,động kinh thùy đảo|động kinh đảo-nắp
+hippocampal sclerosis|mesial temporal sclerosis,xơ hóa hồi hải mã|xơ cứng hồi hải mã
+focal cortical dysplasia|cortical dysplasia|FCD,loạn sản vỏ não khu trú|loạn sản vỏ não
+malformations of cortical development|malformation of cortical development,dị tật phát triển vỏ não
+tuberous sclerosis complex|tuberous sclerosis|TSC,phức hợp xơ cứng củ|xơ cứng củ
+hypothalamic hamartoma,u mô thừa vùng dưới đồi|hamartoma vùng dưới đồi
+cavernoma|cavernous malformation,u mạch thể hang|dị dạng thể hang
+# --- Anatomy ---
+hippocampus|hippocampal,hồi hải mã
+amygdala,hạnh nhân|thể hạnh nhân
+insula|insular cortex,thùy đảo|vỏ não thùy đảo
+cingulate gyrus|cingulate,hồi đai
+Broca's area|Broca,vùng Broca
+Wernicke's area|Wernicke,vùng Wernicke
+# --- Investigations ---
+positron emission tomography|FDG-PET|PET scan|PET,chụp PET|PET
+hypometabolism,giảm chuyển hóa
+ictal SPECT|SPECT,SPECT trong cơn|SPECT
+magnetoencephalography|MEG,từ não đồ|MEG
+Wada test,nghiệm pháp Wada
+neuropsychological assessment|neuropsychological testing|neuropsychological evaluation,đánh giá tâm thần kinh|lượng giá tâm thần kinh
+# --- Paediatrics, genetic and metabolic testing ---
+developmental and epileptic encephalopathy|developmental and epileptic encephalopathies|DEE|epileptic encephalopathy,bệnh não động kinh và phát triển|bệnh não động kinh
+West syndrome,hội chứng West
+Dravet syndrome,hội chứng Dravet
+Lennox-Gastaut syndrome|LGS,hội chứng Lennox-Gastaut
+whole exome sequencing|exome sequencing|WES,giải trình tự toàn bộ exome|giải trình tự exome
+whole genome sequencing|genome sequencing|WGS,giải trình tự toàn bộ hệ gen|giải trình tự hệ gen
+chromosomal microarray|microarray,vi mảng nhiễm sắc thể|microarray
+VUS|variant of uncertain significance,biến thể chưa rõ ý nghĩa
+GLUT1 deficiency|glucose transporter type 1 deficiency,thiếu hụt GLUT1
+pyridoxine-dependent epilepsy,động kinh phụ thuộc pyridoxin
+# --- Epidemiology and meeting words ---
+ILAE|International League Against Epilepsy,Liên đoàn Chống Động kinh Quốc tế|ILAE
+SUDEP|sudden unexpected death in epilepsy,đột tử bất ngờ ở người động kinh|SUDEP
+epileptologist|epileptologists,bác sĩ chuyên khoa động kinh|chuyên gia động kinh
+# --- Semiology in detail (Dissecting Seizure Semiology) ---
+lateralizing sign|lateralizing signs|lateralising sign|lateralising signs,dấu hiệu định bên
+localizing value|localising value,giá trị định khu
+epigastric aura|rising epigastric sensation|abdominal aura,tiền triệu thượng vị|cảm giác thượng vị
+déjà vu|deja vu,déjà vu|cảm giác đã từng trải qua
+jamais vu,jamais vu|cảm giác chưa từng trải qua
+visual aura,tiền triệu thị giác
+somatosensory aura|sensory aura,tiền triệu cảm giác
+auditory aura,tiền triệu thính giác
+olfactory aura,tiền triệu khứu giác
+behavioral arrest|behavioural arrest,ngưng hành vi
+manual automatisms|hand automatisms|gestural automatisms,động tác tự động ở tay|tự động tay
+ictal pouting|chapeau de gendarme,bĩu môi trong cơn|dấu hiệu mũ hiến binh
+bipedal automatisms|pedaling,động tác tự động hai chân|động tác đạp xe
+asymmetric tonic posturing|asymmetric tonic seizure|fencing posture,tư thế co cứng không đối xứng|tư thế đấu kiếm
+eye deviation|forced eye deviation,lệch mắt|lệch mắt cưỡng bức
+versive seizure|versive,cơn xoay|xoay đầu mắt
+ictal speech|ictal vocalization,nói trong cơn|phát âm trong cơn
+ictal aphasia,mất ngôn ngữ trong cơn
+postictal aphasia,mất ngôn ngữ sau cơn
+postictal nose wiping|nose wiping,lau mũi sau cơn|lau mũi
+ictal vomiting,nôn trong cơn
+Todd's paralysis|Todd paresis|postictal paresis,liệt Todd|liệt sau cơn
+gelastic seizure|gelastic seizures,cơn cười
+dacrystic seizure|dacrystic seizures,cơn khóc
+myoclonic seizure|myoclonic seizures|myoclonus,cơn giật cơ|giật cơ
+atonic seizure|atonic seizures|drop attacks,cơn mất trương lực|cơn ngã
+tonic seizure|tonic seizures,cơn co cứng
+clonic seizure|clonic seizures,cơn clonic|cơn giật clonic
+autonomic seizure|autonomic features,cơn thần kinh tự chủ|triệu chứng thần kinh tự chủ
+ictal tachycardia,nhịp tim nhanh trong cơn
+piloerection,dựng lông
+hyperventilation,tăng thông khí
+cognitive seizure,cơn nhận thức
+emotional seizure|ictal fear,cơn cảm xúc|sợ hãi trong cơn
+supplementary motor area seizure|SMA seizure,cơn vùng vận động bổ sung
+psychogenic non-epileptic seizures|psychogenic nonepileptic seizures|PNES|functional seizures|dissociative seizures,cơn không động kinh do tâm lý|cơn chức năng|cơn phân ly
+syncope|fainting|faint|fainted,ngất
+seizure cluster|seizure clusters,chuỗi cơn|cụm cơn
+habitual seizure|habitual seizures|typical seizure|typical seizures,cơn thường gặp|cơn điển hình|cơn quen thuộc
+electrographic seizure|electrographic seizures|subclinical seizure|subclinical seizures,cơn điện não|cơn dưới lâm sàng
+electroclinical seizure|electroclinical,cơn điện-lâm sàng|điện-lâm sàng
+seizure diary,nhật ký cơn
+# --- Presurgical localisation techniques ---
+anatomo-electro-clinical correlation|anatomo-electro-clinical|electroclinical correlation,tương quan giải phẫu-điện-lâm sàng|tương quan điện-lâm sàng
+hypothesis|hypotheses,giả thuyết
+concordance|concordant,tính tương hợp|tương hợp
+discordant|discordance,không tương hợp
+electrical source imaging|ESI|source localization|source localisation,hình ảnh nguồn điện|định vị nguồn
+high-density EEG|HD-EEG,điện não đồ mật độ cao
+EEG-fMRI,EEG-fMRI|điện não đồ kết hợp cộng hưởng từ chức năng
+MRI post-processing|post-processing|morphometric analysis|voxel-based morphometry,hậu xử lý MRI|hậu xử lý|phân tích hình thái
+epilepsy protocol MRI|epilepsy MRI protocol|HARNESS protocol|HARNESS-MRI,MRI theo quy trình động kinh|quy trình MRI động kinh|HARNESS
+3 Tesla|3T|7 Tesla|7T,3 Tesla|3T|7 Tesla|7T
+FLAIR,FLAIR
+transmantle sign,dấu hiệu xuyên lớp|transmantle
+gray-white matter blurring|grey-white matter blurring|blurring of the gray-white matter junction,mờ ranh giới chất xám-chất trắng|xóa ranh giới chất xám-chất trắng
+diffusion tensor imaging|DTI,hình ảnh khuếch tán sức căng|DTI
+tractography,dựng hình bó sợi|tractography
+optic radiation|optic radiations,tia thị giác
+Meyer's loop|Meyer loop,quai Meyer
+corticospinal tract,bó vỏ-tủy|bó tháp
+arcuate fasciculus,bó cung
+co-registration|coregistration|image fusion,đồng đăng ký hình ảnh|đồng đăng ký|ghép hình ảnh
+SISCOM|subtraction ictal SPECT,SISCOM|SPECT trừ
+dipole|dipoles,lưỡng cực
+language lateralization|language lateralisation|language dominance,định bên ngôn ngữ|ưu thế ngôn ngữ
+dominant hemisphere|language-dominant hemisphere,bán cầu ưu thế
+non-dominant hemisphere|nondominant hemisphere,bán cầu không ưu thế
+handedness,tay thuận
+right-handed,thuận tay phải
+left-handed,thuận tay trái
+verbal memory,trí nhớ lời nói|trí nhớ ngôn ngữ
+visual memory|nonverbal memory,trí nhớ thị giác|trí nhớ không lời
+naming deficit|naming difficulty|naming decline,khó gọi tên|suy giảm khả năng gọi tên
+memory decline|memory deficit,suy giảm trí nhớ
+Talairach,Talairach
+Bancaud,Bancaud
+# --- SEEG technique (planning, stimulation) ---
+anchor bolt|anchor bolts|guide bolt|guide bolts,vít neo|vít dẫn hướng
+entry point|entry points,điểm vào
+target point|target points,điểm đích
+avascular trajectory|avascular,quỹ đạo vô mạch|vô mạch
+angiography|angiogram,chụp mạch
+CT angiography|CTA,chụp CT mạch|CTA
+digital subtraction angiography|DSA,chụp mạch số hóa xóa nền|DSA
+fiducials|fiducial markers|fiducial,mốc định vị|điểm mốc
+registration error|target registration error,sai số đăng ký|sai số định vị
+placement accuracy|targeting accuracy|accuracy|accurate|precision,độ chính xác đặt điện cực|độ chính xác
+intracranial hemorrhage|intracerebral hemorrhage|hemorrhage|haemorrhage|hemorrhagic|bleeding|bleed,xuất huyết nội sọ|xuất huyết|chảy máu
+infection|infections|infectious,nhiễm trùng|nhiễm khuẩn
+explantation|electrode removal,rút điện cực|tháo điện cực
+spatial sampling|sampling error|undersampling,lấy mẫu không gian|sai số lấy mẫu|lấy mẫu
+bipolar montage,montage lưỡng cực|chuyển đạo lưỡng cực
+referential montage,montage tham chiếu|chuyển đạo tham chiếu
+ictal onset pattern|onset pattern|onset patterns,kiểu khởi phát cơn|kiểu khởi phát
+preictal spiking|pre-ictal spikes|preictal spikes,sóng nhọn tiền cơn|sóng nhọn trước cơn
+gamma activity|gamma band,hoạt động gamma|dải gamma
+beta activity|beta band,hoạt động beta|dải beta
+epileptogenicity index,chỉ số sinh động kinh
+fast ripples|ripples,gợn nhanh|gợn sóng|ripple
+high-frequency stimulation|50 Hz stimulation|50 hertz,kích thích tần số cao|kích thích 50 Hz
+low-frequency stimulation|1 Hz stimulation|1 hertz,kích thích tần số thấp|kích thích 1 Hz
+pulse width,độ rộng xung
+biphasic pulses|biphasic pulse|biphasic,xung hai pha|hai pha
+current intensity|stimulation intensity,cường độ dòng điện|cường độ kích thích
+stimulation threshold,ngưỡng kích thích
+motor response|motor responses,đáp ứng vận động
+sensory response|sensory responses,đáp ứng cảm giác
+speech arrest|language arrest,ngừng nói|ngưng lời nói
+negative motor area|negative motor response,vùng vận động âm tính|đáp ứng vận động âm tính
+supplementary motor area|SMA,vùng vận động bổ sung
+# --- Anatomy for SEEG ---
+mesial temporal structures,cấu trúc thái dương trong
+neocortex|neocortical,vỏ não mới|tân vỏ não
+Heschl's gyrus|Heschl gyrus,hồi Heschl
+fusiform gyrus,hồi hình thoi
+temporal pole,cực thái dương
+entorhinal cortex,vỏ não khứu trong|vỏ não entorhinal
+parahippocampal gyrus,hồi cạnh hải mã
+orbitofrontal cortex|orbitofrontal,vỏ não trán ổ mắt|trán ổ mắt
+precuneus,hồi trước chêm
+posterior cingulate,hồi đai sau
+anterior cingulate,hồi đai trước
+central sulcus,rãnh trung tâm
+sylvian fissure,rãnh Sylvius|khe Sylvius
+superior temporal gyrus,hồi thái dương trên
+middle temporal gyrus,hồi thái dương giữa
+inferior frontal gyrus,hồi trán dưới
+precentral gyrus,hồi trước trung tâm
+postcentral gyrus,hồi sau trung tâm
+basal temporal language area,vùng ngôn ngữ đáy thái dương
+corpus callosum,thể chai
+lateral ventricle|ventricle|ventricles|ventricular,não thất bên|não thất
+basal ganglia,hạch nền
+brainstem|brain stem,thân não
+cerebellum,tiểu não
+dura mater|dura|dural,màng cứng
+pia mater|pial,màng mềm
+cerebral cortex|cortex|cortical,vỏ não
+# --- Lesions and causes ---
+periventricular nodular heterotopia|nodular heterotopia|heterotopia,lạc chỗ chất xám quanh não thất|lạc chỗ chất xám|lạc chỗ
+bottom-of-sulcus dysplasia,loạn sản đáy rãnh
+FCD type II|FCD type 2|type II focal cortical dysplasia|Taylor-type dysplasia,loạn sản vỏ não khu trú típ II|FCD típ II|FCD type II
+balloon cells,tế bào bong bóng|tế bào hình bóng
+dysmorphic neurons,neuron loạn hình|tế bào thần kinh loạn hình
+polymicrogyria,đa hồi não nhỏ
+hemimegalencephaly,phì đại nửa não|phì đại một bán cầu
+lissencephaly,não trơn
+schizencephaly,khe não
+Sturge-Weber syndrome|Sturge-Weber,hội chứng Sturge-Weber
+Rasmussen encephalitis|Rasmussen syndrome,viêm não Rasmussen|hội chứng Rasmussen
+autoimmune epilepsy,động kinh tự miễn
+autoimmune encephalitis,viêm não tự miễn
+encephalitis,viêm não
+Japanese encephalitis,viêm não Nhật Bản
+meningitis,viêm màng não
+neurocysticercosis,bệnh ấu trùng sán lợn não|ấu trùng sán não
+traumatic brain injury|TBI|head injury,chấn thương sọ não
+hypoxic-ischemic encephalopathy|HIE|perinatal asphyxia|birth asphyxia,bệnh não thiếu oxy thiếu máu cục bộ|ngạt chu sinh
+central nervous system infection|CNS infection|CNS infections,nhiễm trùng hệ thần kinh trung ương
+low-grade glioma|glioma,u thần kinh đệm độ thấp|u thần kinh đệm
+ganglioglioma,u hạch thần kinh đệm
+dysembryoplastic neuroepithelial tumor|DNET|DNT,u biểu mô thần kinh loạn phôi|DNET
+long-term epilepsy-associated tumors|LEAT|LEATs,u liên quan động kinh kéo dài|LEAT
+arteriovenous malformation|AVM,dị dạng động tĩnh mạch|AVM
+gliosis,tăng sinh thần kinh đệm|xơ hóa thần kinh đệm
+histopathology|neuropathology,mô bệnh học|giải phẫu bệnh|bệnh học
+# --- RF thermocoagulation and other minimally invasive treatments ---
+thermocoagulation lesion|coagulation lesion,tổn thương đốt nhiệt|ổ đốt
+adjacent contacts,các tiếp điểm liền kề|tiếp điểm liền kề
+impedance,trở kháng
+responder|responders|responder rate,người đáp ứng|tỷ lệ đáp ứng
+seizure reduction,giảm cơn|giảm tần suất cơn
+palliative surgery|palliative,phẫu thuật giảm nhẹ|điều trị giảm nhẹ|giảm nhẹ triệu chứng
+curative surgery|curative,phẫu thuật triệt để|điều trị triệt để|điều trị khỏi
+stereotactic radiosurgery|radiosurgery|gamma knife,xạ phẫu định vị|xạ phẫu|dao gamma
+focused ultrasound|MRgFUS,siêu âm hội tụ
+# --- Surgery overview and outcomes ---
+surgical candidate|surgical candidates|candidate for surgery,ứng viên phẫu thuật|bệnh nhân phù hợp phẫu thuật|ứng viên
+early referral,chuyển tuyến sớm
+referral|referrals|referred|transferred,chuyển tuyến|chuyển viện
+epilepsy center|epilepsy centre|comprehensive epilepsy center|epilepsy centers|epilepsy centres,trung tâm động kinh|trung tâm động kinh toàn diện
+tailored resection,cắt bỏ theo cá thể|cắt bỏ được cá thể hóa
+electrocorticography|ECoG|intraoperative electrocorticography,điện vỏ não đồ|ECoG|điện vỏ não đồ trong mổ
+awake craniotomy|awake surgery,mở sọ khi tỉnh|phẫu thuật tỉnh
+intraoperative monitoring|intraoperative neuromonitoring|IONM,theo dõi thần kinh trong mổ
+motor evoked potentials|MEPs|MEP,điện thế gợi vận động
+somatosensory evoked potentials|SSEPs|SSEP,điện thế gợi cảm giác thân thể
+multiple subpial transections|MST,cắt ngang dưới màng mềm nhiều chỗ
+peri-insular hemispherotomy|vertical parasagittal hemispherotomy,cắt rời bán cầu quanh thùy đảo|cắt rời bán cầu cạnh đứng dọc
+posterior quadrant disconnection|posterior quadrantectomy,cắt kết nối góc phần tư sau
+visual field defect|visual field deficit,khuyết thị trường|tổn thương thị trường
+quadrantanopia|superior quadrantanopia,bán manh góc tư|bán manh 1/4
+hemianopia,bán manh
+hemiparesis,yếu nửa người|liệt nhẹ nửa người
+hemiplegia,liệt nửa người
+complication|complications,biến chứng
+morbidity,bệnh suất|tỷ lệ biến chứng
+mortality|death|deaths|died|fatal,tử vong|tỷ lệ tử vong|qua đời|chết
+quality of life|QOL,chất lượng cuộc sống|chất lượng sống
+seizure outcome|surgical outcome|postoperative outcome,kết quả kiểm soát cơn|kết quả phẫu thuật|kết quả sau mổ
+ILAE outcome classification|ILAE class,phân loại kết quả ILAE
+cost-effectiveness|cost-effective,hiệu quả chi phí
+seizure recurrence|recurrence,tái phát cơn|tái phát
+medication withdrawal|antiseizure medication withdrawal|tapering,giảm liều thuốc|ngừng thuốc|giảm dần thuốc
+# --- Medicines (Vietnamese spelling first) ---
+levetiracetam,levetiracetam
+valproate|valproic acid|sodium valproate,valproat|valproate|acid valproic
+carbamazepine,carbamazepin|carbamazepine
+oxcarbazepine,oxcarbazepin|oxcarbazepine
+lamotrigine,lamotrigin|lamotrigine
+phenytoin,phenytoin
+phenobarbital|phenobarbitone,phenobarbital|gardenal
+topiramate,topiramat|topiramate
+lacosamide,lacosamid|lacosamide
+perampanel,perampanel
+cenobamate,cenobamat|cenobamate
+clobazam,clobazam
+vigabatrin,vigabatrin
+cannabidiol|CBD,cannabidiol|CBD
+fenfluramine,fenfluramin|fenfluramine
+stiripentol,stiripentol
+everolimus,everolimus
+mTOR inhibitor|mTOR inhibitors,thuốc ức chế mTOR
+ACTH|adrenocorticotropic hormone,ACTH
+corticosteroids|steroids,corticosteroid|corticoid|steroid
+prednisolone,prednisolon|prednisolone
+benzodiazepine|benzodiazepines,benzodiazepin|benzodiazepine
+diazepam,diazepam
+midazolam,midazolam
+sodium channel blocker|sodium channel blockers,thuốc chẹn kênh natri
+pyridoxine|vitamin B6,pyridoxin|vitamin B6
+folinic acid,acid folinic
+teratogenic|teratogenicity,gây quái thai|nguy cơ dị tật thai
+adherence|drug adherence|compliance|adhere,tuân thủ điều trị|tuân thủ
+# --- Genetics and metabolism (paediatric talk) ---
+copy number variant|copy number variants|CNV|CNVs,biến thể số lượng bản sao|CNV
+trio sequencing|trio exome,giải trình tự bộ ba|trio
+genotype,kiểu gen
+phenotype|phenotypes,kiểu hình
+channelopathy|channelopathies,bệnh lý kênh ion
+sodium channel,kênh natri
+potassium channel,kênh kali
+mTOR pathway|mTORopathy|mTORopathies,con đường mTOR|bệnh lý mTOR
+gene therapy,liệu pháp gen
+antisense oligonucleotide|antisense oligonucleotides|ASO,oligonucleotide đối nghĩa|ASO
+genetic counseling|genetic counselling,tư vấn di truyền
+consanguinity|consanguineous,cùng huyết thống|hôn nhân cận huyết
+family history,tiền sử gia đình
+mitochondrial disease|mitochondrial disorders|mitochondrial disorder,bệnh ty thể|rối loạn ty thể
+biotinidase deficiency,thiếu hụt biotinidase
+creatine deficiency|cerebral creatine deficiency,thiếu hụt creatin|thiếu hụt creatine
+PNPO deficiency,thiếu hụt PNPO
+pyridoxal phosphate|pyridoxal 5'-phosphate|PLP,pyridoxal phosphat|pyridoxal 5'-phosphat|PLP
+serine deficiency,thiếu hụt serin
+urea cycle disorder|urea cycle disorders,rối loạn chu trình urê
+lactate|lactic acid,lactat|acid lactic
+hyperammonemia|ammonia,tăng amoniac máu|amoniac
+plasma amino acids|amino acids,acid amin huyết tương|acid amin
+urine organic acids|organic acids,acid hữu cơ niệu|acid hữu cơ
+acylcarnitine profile|acylcarnitine,hồ sơ acylcarnitine|acylcarnitine
+lumbar puncture,chọc dịch não tủy|chọc ống sống thắt lưng
+cerebrospinal fluid|CSF,dịch não tủy
+CSF glucose|CSF-to-blood glucose ratio,glucose dịch não tủy|tỷ lệ glucose dịch não tủy/máu
+neurotransmitter disorders|neurotransmitter disorder,rối loạn chất dẫn truyền thần kinh
+newborn screening,sàng lọc sơ sinh
+developmental regression,thoái triển phát triển|thoái lui phát triển
+autism spectrum disorder|autism|autistic|ASD,rối loạn phổ tự kỷ|tự kỷ
+attention deficit hyperactivity disorder|ADHD,rối loạn tăng động giảm chú ý|ADHD
+hypotonia,giảm trương lực cơ
+microcephaly,tật đầu nhỏ|đầu nhỏ
+macrocephaly,tật đầu to|đầu to
+dysmorphic features|dysmorphism,đặc điểm dị hình|dị hình
+neurocutaneous syndrome|neurocutaneous syndromes,hội chứng thần kinh da
+neonatal|newborn|neonate|neonates,sơ sinh|trẻ sơ sinh
+infant|infants|infancy,nhũ nhi|trẻ nhũ nhi
+self-limited epilepsy with centrotemporal spikes|SeLECTS|Rolandic epilepsy,động kinh tự giới hạn với gai trung tâm-thái dương|động kinh Rolando|SeLECTS
+self-limited epilepsy|benign epilepsy,động kinh tự giới hạn|động kinh lành tính
+childhood absence epilepsy,động kinh vắng ý thức trẻ em
+juvenile myoclonic epilepsy|JME,động kinh giật cơ thiếu niên
+electrical status epilepticus in sleep|ESES|CSWS,trạng thái động kinh điện trong giấc ngủ|ESES
+Landau-Kleffner syndrome,hội chứng Landau-Kleffner
+Ohtahara syndrome,hội chứng Ohtahara
+hypsarrhythmia,loạn nhịp cao biên độ|hypsarrhythmia
+burst suppression,bùng phát-ức chế|burst suppression
+# --- Burden of epilepsy and health system ---
+people with epilepsy|persons with epilepsy|patients with epilepsy,người bệnh động kinh|người mắc động kinh|bệnh nhân động kinh
+disability-adjusted life years|DALYs|DALY,số năm sống điều chỉnh theo bệnh tật|DALY
+years lived with disability|YLD|YLDs,số năm sống với khuyết tật|YLD
+premature mortality|premature death,tử vong sớm
+low- and middle-income countries|LMICs|LMIC|low-income countries,các nước thu nhập thấp và trung bình|nước thu nhập thấp
+World Health Organization,Tổ chức Y tế Thế giới|WHO
+Intersectoral Global Action Plan|IGAP,Kế hoạch hành động toàn cầu liên ngành|IGAP
+access to care|access to treatment,tiếp cận điều trị|tiếp cận chăm sóc
+primary care|primary health care,y tế cơ sở|chăm sóc ban đầu|tuyến cơ sở
+rural areas|rural,nông thôn|vùng nông thôn
+traditional medicine,y học cổ truyền
+out-of-pocket|out-of-pocket costs,chi phí tự chi trả|tự chi trả
+health insurance,bảo hiểm y tế
+misconceptions|misconception,quan niệm sai lầm|hiểu sai
+public awareness,nhận thức cộng đồng
+women with epilepsy,phụ nữ mắc động kinh|phụ nữ bị động kinh
+pregnancy|pregnant,thai kỳ|mang thai|có thai
+drowning,đuối nước
+cohort study|cohort,nghiên cứu thuần tập|thuần tập|đoàn hệ
+retrospective|retrospectively,hồi cứu
+prospective|prospectively,tiến cứu
+randomized controlled trial|randomised controlled trial|RCT,thử nghiệm ngẫu nhiên có đối chứng|RCT
+systematic review,tổng quan hệ thống
+meta-analysis,phân tích gộp
+odds ratio,tỷ số chênh
+confidence interval,khoảng tin cậy
+statistically significant,có ý nghĩa thống kê
+# --- ILAE learning resources, institutions, programme ---
+ILAE Academy,Học viện ILAE|ILAE Academy
+Virtual Epilepsy Academy|VIREPA,Học viện Động kinh Trực tuyến|VIREPA
+e-learning|online course|online courses,học trực tuyến|khóa học trực tuyến
+curriculum,chương trình đào tạo|chương trình học
+Epilepsia,Epilepsia
+Epileptic Disorders,Epileptic Disorders
+epilepsydiagnosis.org,epilepsydiagnosis.org
+webinar|webinars,hội thảo trực tuyến|webinar
+fellowship|fellowships,chương trình fellowship|đào tạo chuyên sâu|fellowship
+Montreal Neurological Institute|the Neuro,Viện Thần kinh Montreal
+Montreal Children's Hospital,Bệnh viện Nhi Montreal
+CHUM|Centre hospitalier de l'Université de Montréal,CHUM|Trung tâm Bệnh viện Đại học Montréal
+opening remarks|opening,phát biểu khai mạc|lời khai mạc|khai mạc
+closing remarks,phát biểu bế mạc|bế mạc
+coffee break|break,giải lao|nghỉ giải lao
+lunch break,nghỉ trưa
+Q&A session|Q&A|question and answer session|questions and answers,phần hỏi đáp|hỏi đáp
+moderator|chairperson|chair|chairs,chủ tọa|người điều phối
+# --- Common words: speech recognition already knows them, so they come after the rare terms ---
+electrode|electrodes,điện cực
+electrode contacts,tiếp điểm điện cực|tiếp điểm
+implantation|implanted|implant,cấy điện cực|được cấy
+trajectory|trajectories,quỹ đạo điện cực|quỹ đạo|đường đi
+robot-assisted|robotic|robotically|robot,robot|có robot hỗ trợ
+functional mapping|brain mapping|cortical mapping,lập bản đồ chức năng|lập bản đồ vỏ não|bản đồ chức năng
+propagation|seizure spread,lan truyền
+presurgical localisation|presurgical localization|localisation|localization,định khu trước phẫu thuật|định khu
+head version|head turning,quay đầu|quay đầu mắt
+tonic-clonic|generalized tonic-clonic|GTC,co cứng-co giật|cơn co cứng-co giật
+impaired awareness|focal impaired awareness,suy giảm ý thức|giảm ý thức
+focal aware|aware seizure,cục bộ còn ý thức|còn ý thức
+focal seizure|focal seizures|focal onset,cơn khởi phát cục bộ|cơn cục bộ|khởi phát cục bộ
+generalized seizure|generalized seizures|generalized onset,cơn toàn thể|khởi phát toàn thể
+absence seizure|absence seizures|absences,cơn vắng ý thức|cơn vắng
+status epilepticus,trạng thái động kinh
+febrile seizure|febrile seizures,co giật do sốt
+seizure frequency,tần suất cơn
+seizure freedom|seizure-free|seizure free,hết cơn|không còn cơn|sạch cơn
+epileptic seizure|epileptic seizures|seizure|seizures,cơn động kinh|co giật
+epilepsy surgery,phẫu thuật động kinh
+resective surgery|resection|resections,phẫu thuật cắt bỏ|cắt bỏ
+ablation|ablative,đốt phá hủy|phá hủy mô
+deep brain stimulation|DBS,kích thích não sâu|DBS
+anti-seizure medication|anti-seizure medications|antiseizure medication|antiseizure medications|antiepileptic drug|antiepileptic drugs|ASMs|AEDs,thuốc chống động kinh|thuốc kháng động kinh
+drug-resistant epilepsy|drug resistant epilepsy|refractory epilepsy|intractable epilepsy|pharmacoresistant epilepsy,động kinh kháng thuốc|động kinh kháng trị
+ketogenic diet,chế độ ăn sinh ceton|chế độ ăn ketogenic|ketogenic
+temporal lobe epilepsy|TLE,động kinh thùy thái dương
+frontal lobe epilepsy,động kinh thùy trán
+focal epilepsy,động kinh cục bộ|động kinh khu trú
+MRI-negative|MRI negative|non-lesional|nonlesional,MRI âm tính|không tổn thương|không có tổn thương
+thalamus|thalamic,đồi thị
+temporal lobe,thùy thái dương
+frontal lobe,thùy trán
+parietal lobe,thùy đỉnh
+occipital lobe,thùy chẩm
+motor cortex|primary motor cortex,vỏ não vận động
+language area|language areas|language cortex,vùng ngôn ngữ
+gray matter|grey matter,chất xám
+white matter,chất trắng
+electroencephalography|electroencephalogram|EEG,điện não đồ|EEG
+scalp EEG|surface EEG,điện não đồ da đầu
+video EEG|video-EEG|video EEG monitoring|EMU|epilepsy monitoring unit,điện não đồ video|video EEG|đơn vị theo dõi động kinh
+functional MRI|fMRI,cộng hưởng từ chức năng|fMRI
+magnetic resonance imaging|MRI,cộng hưởng từ|MRI
+computed tomography|CT scan,cắt lớp vi tính|CT
+genetic testing|genetic test,xét nghiệm di truyền|xét nghiệm gen
+metabolic testing|metabolic screening|metabolic workup,xét nghiệm chuyển hóa|tầm soát chuyển hóa
+inborn errors of metabolism|inborn error of metabolism,rối loạn chuyển hóa bẩm sinh
+gene panel|epilepsy gene panel,bảng gen|panel gen
+pathogenic variant|pathogenic variants|likely pathogenic,biến thể gây bệnh|có khả năng gây bệnh
+mutation|mutations,đột biến
+de novo,de novo|mới phát sinh
+precision medicine,y học chính xác
+developmental delay|global developmental delay,chậm phát triển|chậm phát triển toàn thể
+intellectual disability,khuyết tật trí tuệ|chậm phát triển trí tuệ
+neonatal seizures|neonatal seizure,co giật sơ sinh
+pediatric|paediatric,nhi khoa|bệnh nhi
+burden of epilepsy|disease burden,gánh nặng bệnh động kinh|gánh nặng bệnh tật
+treatment gap,khoảng trống điều trị
+prevalence,tỷ lệ hiện mắc|tỷ lệ lưu hành
+incidence,tỷ lệ mới mắc
+stigma,kỳ thị|sự kỳ thị
+comorbidity|comorbidities,bệnh đồng mắc|bệnh kèm theo
+multidisciplinary,đa chuyên khoa|liên chuyên khoa
+case presentation|case presentations,trình bày ca bệnh|ca lâm sàng
+neurologist|neurologists,bác sĩ thần kinh
+epilepsy,động kinh
+# --- General neurosurgery (organisers' summary) ---
 neurosurgery,phẫu thuật thần kinh
 neurosurgeon|neurosurgeons,bác sĩ phẫu thuật thần kinh
+craniotomy,mở sọ|mở hộp sọ
 nervous system,hệ thần kinh
 spinal cord,tủy sống
 spine,cột sống
@@ -21,40 +517,3 @@ blood vessel|blood vessels,mạch máu
 decompression,giải ép
 healthy tissue,mô lành
 diagnosis|diagnose,chẩn đoán
-# --- Stroke and neurocritical care (added 2026-11-22 for the Vietnamese talk on malignant infarction) ---
-malignant cerebral infarction|malignant MCA infarction|malignant infarction,nhồi máu não ác tính
-cerebral infarction|ischemic stroke|brain infarction,nhồi máu não
-middle cerebral artery occlusion|MCA occlusion,tắc động mạch não giữa
-middle cerebral artery|MCA,động mạch não giữa
-decompressive craniectomy|decompressive hemicraniectomy|hemicraniectomy,mở nửa sọ giảm áp|mở sọ giảm áp
-craniotomy,mở sọ|mở hộp sọ
-midline shift,đè đẩy đường giữa|di lệch đường giữa
-cerebral hemisphere|hemisphere,bán cầu não
-hemiplegia,liệt nửa người
-muscle strength|motor strength,cơ lực
-pupils|pupil,đồng tử
-Glasgow Coma Scale|GCS,thang điểm Glasgow|Glasgow
-coma,hôn mê
-capillary blood glucose,đường máu mao mạch
-magnetic resonance imaging|MRI,cộng hưởng từ|MRI
-computed tomography|CT scan,cắt lớp vi tính|CT
-brain parenchyma,nhu mô não
-cerebral edema|brain edema,phù não
-intracranial pressure,áp lực nội sọ
-prognosis,tiên lượng
-stroke,đột quỵ|tai biến mạch máu não
-hematoma,máu tụ|khối máu tụ
-rales|crackles,ran
-# --- Terms from the 2026-11-22 Vietnamese test talk (NIHSS section, trials) ---
-NIH Stroke Scale|NIHSS,thang điểm NIHSS|NIHSS
-DESTINY trial|DESTINY,nghiên cứu DESTINY|DESTINY
-DECIMAL trial|DECIMAL,nghiên cứu DECIMAL|DECIMAL
-HAMLET trial|HAMLET,nghiên cứu HAMLET|HAMLET
-brain herniation|cerebral herniation,tụt kẹt não|thoát vị não
-persistent vegetative state|vegetative state,đời sống thực vật|sống thực vật
-hemianopia,bán manh
-aphasia,mất ngôn ngữ|thất ngôn
-internal carotid artery,động mạch cảnh trong
-thrombus,huyết khối
-atherosclerosis,xơ vữa
-level of consciousness,ý thức|mức độ ý thức
