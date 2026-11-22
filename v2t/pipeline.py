@@ -26,6 +26,8 @@ from .translator import DemoTranslator, Translator, make_translator
 log = logging.getLogger(__name__)
 
 DEEPGRAM_USD_PER_MIN = 0.0077  # Nova-3 Medical streaming list price (approximate)
+# TRANSLATOR setting → whose API key pays for translation (control page: credit per key).
+TRANSLATOR_PROVIDER = {"claude": "anthropic", "gemini": "gemini", "openai": "openai", "chatgpt": "openai"}
 MAX_MERGED_WORDS = 30  # when translation falls behind, merge waiting phrases up to this size
 # Continuous speech: Deepgram may keep everything as interim text for a long time. Ask it to
 # finalize once the interim text holds a finished sentence, gets long, or has waited too long
@@ -64,6 +66,8 @@ class Pipeline:
         self.hub = hub
         self.source = source
         self.demo = demo
+        self._vi_fallback = ""  # why Vietnamese moved from OpenAI to Deepgram ("" = it did not)
+        self._retired_asrs: list = []  # recognizers switched off for good (still counted in the cost)
 
         self.mode = settings.mode if settings.mode in MODES else "en-vi"
         self.terms = load_glossary(settings.glossary_path)
@@ -105,6 +109,7 @@ class Pipeline:
                     max_piece_s=settings.vi_piece_max_ms / 1000,
                     on_message=self._message_from("vi"),
                     on_state=self._state_from("vi"),
+                    on_fatal=self._fallback_vi_to_deepgram,
                 )
         self.asr = self._asrs[SOURCE_LANG[self.mode]]
 
@@ -168,7 +173,7 @@ class Pipeline:
     async def stop(self) -> None:
         if self.source is not None:
             await self.source.stop()
-        for asr in self._all_asrs():
+        for asr in self._all_asrs() + self._retired_asrs:
             await asr.stop()
         tasks = [*self._tasks, *self._running]
         for t in tasks:
@@ -207,7 +212,7 @@ class Pipeline:
 
     def _chunked_vi(self) -> bool:
         """Use gpt-transcribe for Vietnamese speakers (VI_ASR=openai, the default) if there is a key."""
-        if self.settings.vi_asr != "openai":
+        if self.settings.vi_asr != "openai" or self._vi_fallback:
             return False
         if not self.settings.openai_api_key:
             log.warning("VI_ASR=openai but OPENAI_API_KEY is empty: Vietnamese speech will use Deepgram "
@@ -221,6 +226,31 @@ class Pipeline:
             if all(asr is not a for a in out):
                 out.append(asr)
         return out
+
+    async def _fallback_vi_to_deepgram(self, reason: str) -> None:
+        """The OpenAI key ran out of credit (or was rejected): Vietnamese speech goes to Deepgram from now on.
+
+        Deepgram is less accurate on Vietnamese medical terms, but the meeting keeps going. The switch is
+        immediate; at most the piece being transcribed is lost (a few seconds).
+        """
+        old, deepgram = self._asrs.get("vi"), self._asrs.get("en")
+        if self._vi_fallback or old is None or old is deepgram or deepgram is None:
+            return
+        self._vi_fallback = reason
+        self._retired_asrs.append(old)
+        self._asrs["vi"] = deepgram
+        self._keyterms_by_lang["vi"] = []  # Deepgram Vietnamese drops speech with key terms (see _load_keyterms)
+        log.error("OpenAI speech recognition stopped (%s). Vietnamese speech now uses Deepgram %s.",
+                  reason, self.settings.deepgram_model_vi)
+        await old.pause()
+        if self.mode == "vi-en":
+            self.keyterms = []
+            self.asr = deepgram
+            model, language, keyterms = self._asr_params("vi-en")
+            await deepgram.set_language(model, language, keyterms)
+            if not self.paused:
+                await deepgram.resume()
+        await self._push_status()
 
     def _message_from(self, lang: str):
         async def handler(data: dict) -> None:
@@ -592,10 +622,34 @@ class Pipeline:
             if tick % 2 == 0:  # status twice a second is enough
                 await self._push_status()
 
+    def _billed_asrs(self) -> list:
+        return self._all_asrs() + [a for a in self._retired_asrs if all(a is not b for b in self._all_asrs())]
+
+    def api_usage(self) -> dict[str, dict]:
+        """Per API key (provider): what it is used for and its estimated spend this session, in USD."""
+        out: dict[str, dict] = {}
+        if self.demo:
+            return out
+
+        def add(provider: str, role: str, usd: float) -> None:
+            entry = out.setdefault(provider, {"roles": [], "spent_usd": 0.0})
+            if role not in entry["roles"]:
+                entry["roles"].append(role)
+            entry["spent_usd"] += usd
+
+        for asr in self._billed_asrs():
+            langs = [lang.upper() for lang, a in self._asrs.items() if a is asr]
+            role = f"Speech recognition ({'/'.join(langs)})" if langs else "Speech recognition (stopped)"
+            add(getattr(asr, "provider", "deepgram"), role,
+                asr.audio_seconds / 60 * getattr(asr, "usd_per_min", DEEPGRAM_USD_PER_MIN))
+        add(TRANSLATOR_PROVIDER.get(self.settings.translator, self.settings.translator), "Translation",
+            self.translator.usage.cost_usd)
+        return out
+
     def status(self) -> dict:
         usage = self.translator.usage
         dg_usd = 0.0 if self.demo else sum(a.audio_seconds / 60 * getattr(a, "usd_per_min", DEEPGRAM_USD_PER_MIN)
-                                           for a in self._all_asrs())
+                                           for a in self._billed_asrs())
         total_usd = dg_usd + usage.cost_usd
 
         def avg(values: deque[int]) -> int | None:
@@ -626,7 +680,8 @@ class Pipeline:
             "last_error": self.last_error,
             "glossary_terms": len(self.terms),
             "keyterms": len(self.keyterms),
-            "audio_minutes": round(sum(a.audio_seconds for a in self._all_asrs()) / 60, 1),
+            "audio_minutes": round(sum(a.audio_seconds for a in self._billed_asrs()) / 60, 1),
+            "vi_fallback": self._vi_fallback,
             "dropped_audio_chunks": sum(a.dropped_chunks for a in self._all_asrs()),
             "asr_model": getattr(self.asr, "model", "demo"),
             "tokens": {

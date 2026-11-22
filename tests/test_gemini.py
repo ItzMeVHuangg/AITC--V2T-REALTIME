@@ -31,6 +31,7 @@ def test_gemini_streams_text_and_sends_glossary():
 
     def handler(request):
         seen["url"] = str(request.url)
+        seen["key"] = request.headers.get("x-goog-api-key")
         seen["body"] = json.loads(request.content)
         return httpx.Response(200, content=_sse(
             {"candidates": [{"content": {"parts": [{"text": "thinking...", "thought": True}]}}]},
@@ -52,6 +53,7 @@ def test_gemini_streams_text_and_sends_glossary():
     assert result.first_token_ms is not None and result.error is None
     assert result.input_tokens == 800 and result.output_tokens == 15
     assert ":streamGenerateContent" in seen["url"] and "alt=sse" in seen["url"]
+    assert seen["key"] == "test-key" and "test-key" not in seen["url"]  # key in a header, never in the URL
     assert "aneurysm" in seen["body"]["systemInstruction"]["parts"][0]["text"]
     assert seen["body"]["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "MINIMAL"}
 

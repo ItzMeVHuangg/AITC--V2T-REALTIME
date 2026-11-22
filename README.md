@@ -5,7 +5,7 @@ Real-time speech translation for medical meetings, in both directions:
 - **EN → VI** (foreign speaker): Vietnamese doctors read the Vietnamese translation live on a projector or on their phones, with the English original under each line.
 - **VI → EN** (Vietnamese speaker): foreign guests read the English translation, with the Vietnamese original under each line. The display page switches its own labels to English.
 
-The operator switches direction with the **EN → VI / VI → EN** buttons on the control page whenever the speaker changes. Speech recognition reconnects in the new language in about a second. Medical terms appear in the target language only, with no source-language term in brackets.
+The operator switches direction with the **EN → VI / VI → EN** buttons on the control page whenever the speaker changes, or presses **Space** while the control page is the active window. Speech recognition reconnects in the new language in about a second. Medical terms appear in the target language only, with no source-language term in brackets.
 
 ```
 Audio input ──► Deepgram Nova-3 Medical ──► phrase segmenter ──► Claude (glossary + context) ──► display page
@@ -230,6 +230,10 @@ Every segment is saved immediately to `transcripts/session_<date>_<time>.txt` (r
 | Worst | 14.0 s | 6.3 s |
 
 The translator itself takes under 1 s. The rest is speech recognition finishing the words, plus waiting for a phrase.
+
+**API credit left** (control page): one box per API key in use, with what this session spent, the spending rate and about how many hours are left. Deepgram's balance is read live when `DEEPGRAM_API_KEY` is a Member/Admin key. Anthropic, OpenAI and Google do not report balances to API keys: type the balance from their billing page into the box (or set `ANTHROPIC_CREDIT_USD` etc. in `.env`) and the app subtracts its spending from then on.
+
+**If the OpenAI key runs out** while a Vietnamese speaker talks, Vietnamese speech switches to Deepgram by itself within a second (less accurate on medical terms) and the control page shows an orange warning. Top up OpenAI and restart the app to switch back.
 
 Costs on the control page are **estimates** based on list prices in [v2t/translator.py](v2t/translator.py) and [v2t/pipeline.py](v2t/pipeline.py). Check the real usage in the Deepgram and Anthropic dashboards.
 

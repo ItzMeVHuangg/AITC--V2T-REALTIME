@@ -28,7 +28,20 @@ OnMessage = Callable[[dict], Awaitable[None]]
 OnState = Callable[[str, str], Awaitable[None]]  # (state, detail)
 
 
+def _rejection_reason(response) -> str:
+    """Deepgram's explanation of a refused connection (dg-error header or JSON body), "" if none."""
+    reason = response.headers.get("dg-error") or ""
+    if not reason and response.body:
+        try:
+            reason = json.loads(response.body).get("err_msg") or ""
+        except (ValueError, AttributeError):
+            reason = response.body[:200].decode("utf-8", "replace")
+    return reason
+
+
 class DeepgramStreamer:
+    provider = "deepgram"  # whose API key pays for it (control page: credit per key)
+
     def __init__(
         self,
         api_key: str,
@@ -159,7 +172,16 @@ class DeepgramStreamer:
                     await self._session(ws)
             except InvalidStatus as e:
                 status = e.response.status_code
+                reason = _rejection_reason(e.response)
+                if status == 400 and "keyterm" in reason.lower() and self.keyterms:
+                    # Deepgram counts tokens differently from our estimate: drop the last terms, retry now.
+                    keep = max(0, int(len(self.keyterms) * 0.85))
+                    log.warning("Deepgram: %s. Retrying with %d of %d key terms.", reason, keep, len(self.keyterms))
+                    self.keyterms = self.keyterms[:keep]
+                    continue
                 detail = f"Deepgram rejected the connection (HTTP {status})"
+                if reason:
+                    log.error("Deepgram says: %s", reason)
                 if status in (401, 403):
                     detail += ": check DEEPGRAM_API_KEY"
                 elif status == 400:

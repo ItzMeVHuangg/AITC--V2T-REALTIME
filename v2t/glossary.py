@@ -12,7 +12,7 @@ from pathlib import Path
 log = logging.getLogger(__name__)
 
 # Deepgram allows 500 tokens of key terms per request. We estimate conservatively.
-KEYTERM_TOKEN_BUDGET = 450
+KEYTERM_TOKEN_BUDGET = 400  # Deepgram allows 500 tokens and counts ~12% more than estimate_tokens (2026-11-23)
 KEYTERM_MAX_COUNT = 100
 
 

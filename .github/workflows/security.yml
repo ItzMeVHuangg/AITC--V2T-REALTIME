@@ -1,0 +1,33 @@
+# Secure Vibe Coding guardrail #2: required CI checks — secret scan + dependency CVE scan (SCA).
+# Make this workflow a required status check on the default branch so a red run blocks the merge.
+name: security
+
+on:
+  pull_request:
+  push:
+    branches: [main, dev]
+
+permissions:
+  contents: read   # least privilege: the workflow only reads the code
+
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # scan the whole history, not just the last commit
+      - name: gitleaks (pinned image)
+        run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.21.2 detect --source /repo --redact -v
+
+  python-deps:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pip-audit==2.7.3
+      - name: pip-audit (known CVEs)
+        run: pip-audit -r requirements.lock --no-deps --disable-pip
+

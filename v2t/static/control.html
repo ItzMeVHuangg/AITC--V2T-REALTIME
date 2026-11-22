@@ -52,8 +52,28 @@
   .modes button.active { border-color: var(--accent); background: var(--accent); color: #fff; }
   .modes button.active span { color: #fff; opacity: .9; }
   @media (max-width: 520px) { .modes { grid-template-columns: 1fr; } }
+  .modes.switching button { opacity: .6; }
+  .modes button.flash { animation: flash .6s ease-out; }
+  @keyframes flash { 0% { box-shadow: 0 0 0 6px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+  .hint { color: var(--muted); font-size: 0.85rem; margin-top: 6px; }
+  kbd { font: inherit; font-size: 0.8rem; padding: 1px 7px; border: 1px solid var(--border); border-bottom-width: 2px;
+        border-radius: 5px; background: var(--panel); color: var(--text); }
   table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
   td { padding: 3px 0; } td:last-child { text-align: right; }
+  .credits { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 8px; }
+  .credit { border: 1px solid var(--border); border-radius: 8px; padding: 12px; min-width: 0; }
+  .credit .name { font-weight: 600; }
+  .credit .roles { color: var(--muted); font-size: 0.85rem; }
+  .credit .big { margin-top: 6px; font-size: 1.3rem; }
+  .credit form { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
+  .credit input { font: inherit; width: 110px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border);
+                  background: var(--bg); color: var(--text); }
+  .credit form button { padding: 6px 12px; }
+  .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .card-head h2 { margin: 0; }
+  .card-head button { padding: 6px 12px; font-size: 0.85rem; }
+  .fallback { margin-top: 8px; padding: 10px 14px; border-radius: 8px; border: 2px solid var(--warn); color: var(--warn);
+              background: var(--panel); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -63,6 +83,8 @@
 
   <div id="banner" class="banner connecting">⏳ Starting… / Đang khởi động…</div>
 
+  <div id="fallback" class="fallback" hidden></div>
+
   <div class="modes" role="group" aria-label="Translation direction">
     <button id="mode-en-vi" data-mode="en-vi" title="Speaker talks English; screens show Vietnamese">
       <b>EN → VI</b><span>Diễn giả nước ngoài · foreign speaker</span>
@@ -71,6 +93,8 @@
       <b>VI → EN</b><span>Diễn giả Việt Nam · Vietnamese speaker</span>
     </button>
   </div>
+  <div class="hint" id="hint">Press <kbd>Space</kbd> to switch direction · Bấm <kbd>Space</kbd> để đổi chiều dịch
+    (works while this page is the active window / khi trang này đang được chọn)</div>
 
   <div class="actions">
     <button id="pause" class="primary">Pause</button>
@@ -116,6 +140,18 @@
   </div>
 
   <div class="card" style="margin-top:12px">
+    <div class="card-head">
+      <h2>API credit left / Số dư API</h2>
+      <button id="creditRefresh" title="Read the Deepgram balance again now">Refresh balances</button>
+    </div>
+    <div class="credits" id="credits"><div class="small">Loading…</div></div>
+    <div class="small">Only Deepgram reports its balance to the app. For the others, type the balance shown on the
+      billing page (USD) and press Save: the app subtracts its estimated spending from then on.
+      Hours left = what is left ÷ this session's spending rate. /
+      Chỉ Deepgram cho đọc số dư tự động; các key khác nhập số dư (USD) từ trang billing rồi bấm Save.</div>
+  </div>
+
+  <div class="card" style="margin-top:12px">
     <h2>For doctors: open on a phone or the projector</h2>
     <div class="qr">
       <img src="/api/qr.svg" alt="QR code for the display page">
@@ -142,7 +178,8 @@
       const r = await fetch(path, { method: "POST" });
       const d = await r.json();
       $("msg").textContent = r.ok ? label + " ✓ " + (d.glossary !== undefined ? `(${d.glossary} glossary terms, ${d.keyterms} key terms)` : "") : "Failed: " + (d.detail || r.status);
-    } catch (e) { $("msg").textContent = "Failed: " + e; }
+      return r.ok;
+    } catch (e) { $("msg").textContent = "Failed: " + e; return false; }
   }
   $("pause").onclick = () => post(paused ? "/api/resume" : "/api/pause", paused ? "Resumed" : "Paused");
   $("reload").onclick = () => post("/api/reload", "Reloaded");
@@ -150,12 +187,40 @@
   $("style").onclick = () => post(`/api/display-style/${layout === "paragraph" ? "lines" : "paragraph"}`,
                                   layout === "paragraph" ? "Layout: lines" : "Layout: paragraphs");
   let mode = "en-vi";
+  let switching = false;  // one switch at a time: speech recognition needs ~1 s to reconnect
+  async function switchMode(target) {
+    if (switching || target === mode) return;
+    switching = true;
+    $("mode-" + target).parentElement.classList.add("switching");
+    const ok = await post(`/api/mode/${target}`, target === "vi-en" ? "Mode: VI → EN" : "Mode: EN → VI");
+    if (ok) {
+      mode = target;  // don't wait for the next status message, so a second press goes back
+      renderMode();
+      const b = $("mode-" + target);
+      b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash");
+    }
+    $("mode-" + target).parentElement.classList.remove("switching");
+    switching = false;
+  }
+  function renderMode() {
+    document.querySelectorAll(".modes button").forEach((b) => {
+      b.classList.toggle("active", b.dataset.mode === mode);
+      b.setAttribute("aria-pressed", b.dataset.mode === mode);
+    });
+  }
   document.querySelectorAll(".modes button").forEach((b) => {
-    b.onclick = () => {
-      if (b.dataset.mode === mode) return;
-      post(`/api/mode/${b.dataset.mode}`, b.dataset.mode === "vi-en" ? "Mode: VI → EN" : "Mode: EN → VI");
-    };
+    b.onclick = () => switchMode(b.dataset.mode);
   });
+  // Space switches direction. preventDefault on both keydown and keyup, otherwise Space would also
+  // "click" whichever button has focus (e.g. Pause after it was clicked) and scroll the page.
+  const isSpace = (e) => e.code === "Space" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey;
+  const typing = (e) => e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+  document.addEventListener("keydown", (e) => {
+    if (!isSpace(e) || typing(e)) return;
+    e.preventDefault();
+    if (!e.repeat) switchMode(mode === "en-vi" ? "vi-en" : "en-vi");  // holding Space: one switch only
+  });
+  document.addEventListener("keyup", (e) => { if (isSpace(e) && !typing(e)) e.preventDefault(); });
   let showEnglish = true;
   $("english").onclick = () => post(`/api/show-english/${showEnglish ? "off" : "on"}`,
                                     showEnglish ? "Original hidden" : "Original shown");
@@ -181,11 +246,7 @@
     $("pause").textContent = paused ? "Resume" : "Pause";
     layout = s.display_style || "paragraph";
     $("style").textContent = layout === "paragraph" ? "Layout: paragraphs" : "Layout: one line per phrase";
-    mode = s.mode || "en-vi";
-    document.querySelectorAll(".modes button").forEach((b) => {
-      b.classList.toggle("active", b.dataset.mode === mode);
-      b.setAttribute("aria-pressed", b.dataset.mode === mode);
-    });
+    if (!switching) { mode = s.mode || "en-vi"; renderMode(); }
     showEnglish = s.show_english !== false;
     $("english").textContent = showEnglish ? "Original: on (bilingual)" : "Original: off (translation only)";
     const asr = $("asr");
@@ -210,9 +271,89 @@
     $("costTr").textContent = "$" + s.cost_usd.translation.toFixed(3);
     $("minutes").textContent = s.audio_minutes + " min";
     $("cache").textContent = s.tokens.cache_read.toLocaleString();
+    const fb = $("fallback");
+    fb.hidden = !s.vi_fallback;
+    if (s.vi_fallback) fb.textContent = `⚠ OpenAI ${s.vi_fallback}: Vietnamese speech now uses Deepgram (less accurate on terms) / ` +
+      `Key OpenAI lỗi: tiếng Việt đã chuyển sang Deepgram. Top up OpenAI and restart to switch back.`;
     $("clients").textContent = `Pages open: ${s.clients}`;
     $("uptime").textContent = `Running for ${fmtTime(s.uptime_s)} · glossary ${s.glossary_terms} · key terms ${s.keyterms}`;
   }
+
+  // ---- API credit left ----
+  const usd = (v) => (v < 0 ? "-$" : "$") + Math.abs(v).toFixed(2);
+  const ago = (sec) => sec < 60 ? "just now" : `${Math.round(sec / 60)} min ago`;
+  const creditRows = {};
+  function creditRow(p) {
+    if (creditRows[p.provider]) return creditRows[p.provider];
+    const el = document.createElement("div");
+    el.className = "credit";
+    el.innerHTML = `<div class="name"></div><div class="roles"></div><div class="big">–</div>
+      <div class="small src"></div><div class="small rate"></div>
+      <form><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="balance $" aria-label="Balance in USD">
+        <button type="submit">Save</button><button type="button" class="clear">Clear</button>
+        <a target="_blank" rel="noopener">Billing page ↗</a></form>`;
+    const input = el.querySelector("input");
+    el.querySelector("form").onsubmit = (e) => {
+      e.preventDefault();
+      const v = parseFloat(input.value);
+      if (!isFinite(v) || v < 0) { $("msg").textContent = "Type the balance in US dollars, e.g. 12.50"; return; }
+      saveCredit(p.provider, v).then((ok) => { if (ok) { input.value = ""; input.blur(); } });
+    };
+    el.querySelector(".clear").onclick = () => saveCredit(p.provider, null);
+    $("credits").appendChild(el);
+    return (creditRows[p.provider] = el);
+  }
+  function renderCredits(d) {
+    if (!d.providers.length) { $("credits").innerHTML = '<div class="small">No paid API in use (demo mode).</div>'; return; }
+    $("credits").querySelectorAll(":scope > .small").forEach((n) => n.remove());
+    for (const p of d.providers) {
+      const el = creditRow(p);
+      el.querySelector(".name").textContent = p.label + (p.key_set ? "" : " · key missing");
+      el.querySelector(".name").className = "name" + (p.key_set ? "" : " bad");
+      el.querySelector(".roles").textContent = p.roles.join(" · ");
+      const big = el.querySelector(".big");
+      if (p.remaining_usd == null) {
+        big.textContent = "unknown"; big.className = "big";
+      } else {
+        big.textContent = `${usd(p.remaining_usd)} ≈ ${Math.round(p.remaining_usd * d.usd_to_vnd).toLocaleString("vi-VN")} ₫`;
+        const h = p.hours_left;
+        big.className = "big " + (p.remaining_usd <= 0 || (h != null && h < 2) ? "bad"
+          : (h != null && h < 7) || (h == null && p.remaining_usd < 1) ? "warn" : "ok");
+      }
+      let src = p.source === "live" ? `Live from Deepgram · checked ${ago(p.checked_s_ago)}`
+        : p.source === "manual" ? `You entered ${usd(p.typed_usd)} · minus ${usd(p.spent_since_typed_usd)} spent since`
+        : p.note;
+      if (p.error) src += ` · balance not read: ${p.error}`;
+      el.querySelector(".src").textContent = src;
+      el.querySelector(".src").className = "small src" + (p.error && p.source !== "manual" ? " warn" : "");
+      el.querySelector(".rate").textContent = `Spent this session ${usd(p.spent_usd)}` +
+        (p.rate_usd_per_hour ? ` · ~${usd(p.rate_usd_per_hour)}/h` : "") +
+        (p.hours_left != null ? ` · ≈ ${p.hours_left} h left at this rate` : "");
+      const link = el.querySelector("a");
+      link.href = p.billing_url; link.hidden = !p.billing_url;
+      el.querySelector(".clear").hidden = p.source !== "manual";
+    }
+  }
+  async function loadCredits(refresh) {
+    try {
+      const r = await fetch("/api/credits" + (refresh ? "?refresh=1" : ""));
+      if (r.ok) renderCredits(await r.json());
+    } catch (e) { /* server offline: the banner already says so */ }
+  }
+  async function saveCredit(provider, value) {
+    try {
+      const r = await fetch(`/api/credits/${provider}`, { method: "POST", headers: { "Content-Type": "application/json" },
+                                                          body: JSON.stringify({ usd: value }) });
+      const d = await r.json();
+      if (!r.ok) { $("msg").textContent = "Failed: " + (d.detail || r.status); return false; }
+      $("msg").textContent = value == null ? "Balance cleared ✓" : "Balance saved ✓";
+      renderCredits(d);
+      return true;
+    } catch (e) { $("msg").textContent = "Failed: " + e; return false; }
+  }
+  $("creditRefresh").onclick = () => loadCredits(true);
+  loadCredits(false);
+  setInterval(() => loadCredits(false), 30000);
 
   let delay = 500;
   function connect() {

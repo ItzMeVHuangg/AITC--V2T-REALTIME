@@ -1,0 +1,14 @@
+# Secure Vibe Coding guardrail #1: catch secrets on the developer machine, before the commit exists.
+# One-time setup:  pip install pre-commit && pre-commit install
+# Versions are pinned on purpose (supply chain); bump them deliberately, not automatically.
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.21.2
+    hooks:
+      - id: gitleaks          # uses .gitleaks.toml in the repo root when present
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      - id: detect-private-key
+      - id: check-added-large-files
+        args: ["--maxkb=2048"]   # stops audio/model/data files from slipping in

@@ -538,12 +538,14 @@ class GeminiTranslator(Translator):
         blocked = False
         usage: dict = {}
         url = GEMINI_URL.format(model=self.model)
-        params = {"alt": "sse", "key": self._api_key}
+        params = {"alt": "sse"}
+        headers = {"x-goog-api-key": self._api_key}  # header, not ?key=: URLs end up in logs and error messages
 
         attempts = 1 if draft else 3
         for attempt in range(attempts):
             try:
-                async with self._http.stream("POST", url, params=params, json=self._body(segment, mode)) as resp:
+                async with self._http.stream("POST", url, params=params, headers=headers,
+                                             json=self._body(segment, mode)) as resp:
                     if resp.status_code != 200:
                         body = (await resp.aread()).decode("utf-8", "replace")
                         retryable = resp.status_code == 429 or resp.status_code >= 500

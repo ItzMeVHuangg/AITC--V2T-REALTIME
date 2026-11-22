@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -20,6 +20,16 @@ def _int(name: str, default: int) -> int:
 def _str(name: str, default: str) -> str:
     value = os.getenv(name, "").strip()
     return value or default
+
+
+def _credits() -> dict[str, float]:
+    """Starting balance (USD) per API key, from DEEPGRAM_CREDIT_USD, ANTHROPIC_CREDIT_USD, ... (empty = unknown)."""
+    out: dict[str, float] = {}
+    for provider in ("deepgram", "anthropic", "openai", "gemini"):
+        value = os.getenv(f"{provider.upper()}_CREDIT_USD", "").strip()
+        if value:
+            out[provider] = float(value)
+    return out
 
 
 def _path(name: str, default: str) -> Path:
@@ -76,6 +86,7 @@ class Settings:
     host: str
     port: int
     usd_to_vnd: int
+    credits_usd: dict[str, float] = field(default_factory=dict)  # balance typed by the operator, per provider
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -120,4 +131,5 @@ class Settings:
             host=_str("HOST", "0.0.0.0"),
             port=_int("PORT", 8000),
             usd_to_vnd=_int("USD_TO_VND", 26000),
+            credits_usd=_credits(),
         )

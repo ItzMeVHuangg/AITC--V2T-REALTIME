@@ -55,6 +55,29 @@ PROMPT_CONTEXT_CHARS = 300  # end of the previous text
 TRANSCRIBE_TIMEOUT_S = 20.0  # hard limit per piece, retries included
 USD_PER_MIN = 0.0045  # gpt-transcribe list price (Nov 2026); check https://openai.com/api/pricing
 
+# OpenAI error codes meaning this key will not work again today (unlike a short rate limit).
+OUT_OF_CREDIT_CODES = {"insufficient_quota", "billing_hard_limit_reached", "billing_not_active",
+                       "account_deactivated", "access_terminated"}
+
+
+def _error_code(r) -> str:
+    try:
+        err = r.json().get("error") or {}
+        return str(err.get("code") or err.get("type") or "")
+    except Exception:
+        return ""
+
+
+def key_problem(status: int, code: str) -> str:
+    """Why the OpenAI key can no longer be used ("" if the error is temporary)."""
+    if code in OUT_OF_CREDIT_CODES or status == 402:
+        return "out of credit"
+    if status == 401:
+        return "API key invalid or revoked"
+    if status == 403:
+        return "API key not allowed to use this model"
+    return ""
+
 # Phrases speech models are known to invent on silence or music (video outros, etc.).
 HALLUCINATIONS = (
     "subscribe", "đăng ký kênh", "đăng kí kênh", "theo dõi kênh", "cảm ơn các bạn đã theo dõi",
@@ -220,10 +243,11 @@ class ChunkedTranscriber:
     """Same interface as DeepgramStreamer, backed by OpenAI's transcription endpoint."""
 
     usd_per_min = USD_PER_MIN
+    provider = "openai"  # whose API key pays for it (control page: credit per key)
 
     def __init__(self, api_key: str, *, model: str, language: str, sample_rate: int, channels: int,
                  keyterms: list[str], topic: str, max_piece_s: float, on_message: OnMessage,
-                 on_state: OnState) -> None:
+                 on_state: OnState, on_fatal: Callable[[str], Awaitable[None]] | None = None) -> None:
         import httpx2 as httpx
 
         self._httpx = httpx
@@ -236,6 +260,8 @@ class ChunkedTranscriber:
         self.topic = topic
         self._on_message = on_message
         self._on_state = on_state
+        self._on_fatal = on_fatal  # called once the key is out of credit or rejected
+        self._fatal = ""
         self._splitter = Splitter(max_piece_s)
         self._queue: asyncio.Queue[tuple[array.array, float, float]] = asyncio.Queue()
         self._active = True
@@ -370,8 +396,17 @@ class ChunkedTranscriber:
                     await self._set_state("connected", f"{self.model}")
                 return clean_text(r.json().get("text") or "")
             detail = r.text[:200]
-            if r.status_code == 401:
-                await self._set_state("error", "OpenAI API key is invalid: check OPENAI_API_KEY")
+            fatal = key_problem(r.status_code, _error_code(r))
+            if fatal:
+                log.error("OpenAI transcription cannot continue: %s (HTTP %d %s)", fatal, r.status_code, detail)
+                if self._on_fatal is not None:
+                    self._fatal = fatal
+                    try:
+                        await self._on_fatal(fatal)  # the pipeline switches Vietnamese to Deepgram
+                    except Exception:
+                        log.exception("fallback after an OpenAI key problem failed")
+                    return ""
+                await self._set_state("error", f"OpenAI: {fatal}: check OPENAI_API_KEY")
                 return ""
             if (r.status_code == 429 or r.status_code >= 500) and attempt == 0:
                 await asyncio.sleep(0.5)

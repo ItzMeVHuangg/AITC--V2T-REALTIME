@@ -5,20 +5,24 @@ from __future__ import annotations
 import io
 import logging
 import socket
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import segno
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response
+from pydantic import BaseModel
 
 from .config import MODES
+from .credits import PROVIDERS, CreditTracker
 from .hub import Hub
 from .pipeline import Pipeline
 
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).resolve().parent / "static"
-LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
+LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient", "testserver"}  # last two: FastAPI TestClient
 
 
 def lan_ip() -> str:
@@ -31,6 +35,10 @@ def lan_ip() -> str:
         return "127.0.0.1"
     finally:
         s.close()
+
+
+class CreditIn(BaseModel):
+    usd: float | None = None  # balance shown on the provider's billing page; null clears it
 
 
 def create_app(pipeline_factory, port: int) -> FastAPI:
@@ -56,6 +64,13 @@ def create_app(pipeline_factory, port: int) -> FastAPI:
         host = request.client.host if request.client else ""
         if host not in LOCAL_HOSTS:
             raise HTTPException(403, "Control is only allowed from the computer running the app")
+        # A web page open in the operator's browser could otherwise POST to localhost (CSRF / DNS rebinding):
+        # browsers always send Origin on cross-site POSTs, so accept only our own local pages.
+        origin = request.headers.get("origin")
+        if origin and (urlsplit(origin).hostname or "") not in LOCAL_HOSTS:
+            raise HTTPException(403, "Control requests must come from the control page on this computer")
+        if (urlsplit(f"http://{request.headers.get('host', '')}").hostname or "") not in LOCAL_HOSTS:
+            raise HTTPException(403, "Open the control page as http://localhost:PORT/control")
 
     @app.get("/")
     async def display() -> FileResponse:
@@ -111,6 +126,33 @@ def create_app(pipeline_factory, port: int) -> FastAPI:
     async def reload(request: Request) -> dict:
         require_local(request)
         return await state["pipeline"].reload_terms()
+
+    def credit_tracker() -> CreditTracker:
+        if "credits" not in state:
+            p = state["pipeline"]
+            state["credits"] = CreditTracker(
+                getattr(p, "settings", None),
+                getattr(p, "api_usage", dict),
+                lambda: time.monotonic() - getattr(p, "started_at", time.monotonic()),
+            )
+        return state["credits"]
+
+    @app.get("/api/credits")
+    async def credits(request: Request, refresh: bool = False) -> dict:
+        """Credit left on each API key in use. Local only: it is account information, not for the displays."""
+        require_local(request)
+        return await credit_tracker().report(force=refresh)
+
+    @app.post("/api/credits/{provider}")
+    async def set_credit(provider: str, body: CreditIn, request: Request) -> dict:
+        require_local(request)
+        if provider not in PROVIDERS:
+            raise HTTPException(400, "Unknown provider: use " + ", ".join(PROVIDERS))
+        try:
+            credit_tracker().set_manual(provider, body.usd)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        return await credit_tracker().report()
 
     @app.get("/api/display-url")
     async def display_url() -> dict:
