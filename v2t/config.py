@@ -56,6 +56,14 @@ def update_env_file(updates: dict[str, str], path: Path = ENV_FILE) -> bool:
     return True
 
 
+# Model setting for each translation provider.
+MODEL_ATTR = {"openai": "openai_model", "claude": "claude_model", "gemini": "gemini_model"}
+
+
+def provider_model(settings, provider: str) -> str:
+    return getattr(settings, MODEL_ATTR.get(provider, "claude_model"))
+
+
 # Translation directions. "en-vi": a foreign speaker, Vietnamese text on screen.
 # "vi-en": a Vietnamese speaker, English text on screen. Switchable live on the control page.
 MODES = ("en-vi", "vi-en")
@@ -87,6 +95,9 @@ class Settings:
     deepgram_model_vi: str
     vi_asr: str  # "openai" (gpt-transcribe, accurate) or "deepgram" (streaming, weak on Vietnamese terms)
     vi_asr_model: str
+    vi_asr_api_key: str  # OpenAI key for Vietnamese speech recognition (default: OPENAI_API_KEY)
+    translator_vi_en: str  # provider for VI → EN (Vietnamese speaker); default OpenAI GPT
+    model_vi_en: str
     vi_asr_topic: str
     vi_piece_max_ms: int
     endpointing_ms: int
@@ -131,6 +142,10 @@ class Settings:
             deepgram_model_vi=_str("DEEPGRAM_MODEL_VI", "nova-3"),
             vi_asr=_str("VI_ASR", "openai").lower(),
             vi_asr_model=_str("VI_ASR_MODEL", "gpt-transcribe"),
+            vi_asr_api_key=_str("VI_ASR_OPENAI_API_KEY", "") or _str("OPENAI_API_KEY", ""),
+            translator_vi_en=_str("TRANSLATOR_VI_EN", "openai" if _str("OPENAI_API_KEY", "")
+                                  else _str("TRANSLATOR", "claude")).lower(),
+            model_vi_en=_str("MODEL_VI_EN", ""),
             vi_asr_topic=_str("VI_ASR_TOPIC",
                               "Bài giảng y khoa chuyên ngành phẫu thuật thần kinh bằng tiếng Việt, tại hội nghị bác sĩ."),
             vi_piece_max_ms=_int("VI_PIECE_MAX_MS", 3500),

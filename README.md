@@ -267,7 +267,10 @@ Notes: the free Render plan sleeps after 15 minutes without visitors, and the fi
 
 - **Meeting record for doctors:** control page → **Biên bản cuộc họp** → pick the day (and the meeting's start time, to leave out rehearsals) → **Tạo biên bản**. About 1–2 minutes and 500–1,500 VND for a 7-hour day. Doctors open it from **Biên bản các buổi họp** at the bottom of the display page (`/brief`): AI summary (overview, key points, one part per talk with a link into the full text), then the full text in Vietnamese with search, bilingual/English switches and print to PDF. **Tải file** gives one self-contained HTML file to send by Zalo or email. From the command line: `python run.py --brief 2026-11-23 --from 08:30`. Set `READER_CODE` to make readers type a code first.
 - **Xóa màn hình** clears every display (e.g. before the next session). The transcript files are not touched.
-- **Mô hình AI & API key:** change the translator (OpenAI / Claude / Gemini), the model or any API key while the meeting runs. One test sentence is translated first; if it fails, nothing changes. The context of the last sentences and the session's cost carry over, and a new Deepgram key reconnects in about a second. Tick **Lưu vào .env** to keep the change for the next start (only when running on your own computer; on Render, change the Environment page).
+- **1 · Ghi âm** (speech recognition) and **2 · Dịch thuật** (translation) are set separately on the control page, while the meeting runs, each with its own API keys:
+  - Ghi âm: English speakers → Deepgram (model); Vietnamese speakers → OpenAI transcribe (model, its own OpenAI key `VI_ASR_OPENAI_API_KEY`) or Deepgram. Keys are checked before switching.
+  - Dịch thuật: provider + model for **EN → VI** and for **VI → EN** separately (by default VI → EN uses OpenAI GPT: `TRANSLATOR_VI_EN`, `MODEL_VI_EN`), keys for OpenAI, Claude, Gemini. Each new translator translates a test sentence first; if it fails, nothing changes. The context of the last sentences and the session's cost carry over.
+  - Tick **Lưu vào .env** to keep a change for the next start (only on your own computer; on Render, edit the Environment page).
 
 ## 9c. Evidence for reviewers
 

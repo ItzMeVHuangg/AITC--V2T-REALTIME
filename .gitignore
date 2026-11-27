@@ -12,3 +12,5 @@ screentesting/
 public/
 .vercel/
 benchmark/results/
+.env*
+!.env.example

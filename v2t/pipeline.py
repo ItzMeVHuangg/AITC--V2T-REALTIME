@@ -18,20 +18,23 @@ from collections import deque
 from .asr_chunked import ChunkedTranscriber
 from .asr_deepgram import DeepgramStreamer
 from .audio import level_dbfs
-from .config import MODES, Settings
+from .config import MODEL_ATTR, MODES, Settings, provider_model
 from .demo import DemoStreamer
 from .glossary import load_glossary, load_keyterms, missing_terms, term_label
 from .hub import Hub, TranscriptWriter
 from .segmenter import Segmenter
-from .translator import DemoTranslator, Translator, make_translator
+from .translator import DemoTranslator, Translator, Usage, make_translator
 
 log = logging.getLogger(__name__)
 
 # Offered on the control page; any other model name can be typed too.
 MODEL_SUGGESTIONS = {
-    "openai": ["gpt-6-luna", "gpt-6.1-terra"],
-    "claude": ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"],
-    "gemini": ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-3.6-flash"],
+    "openai": ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-terra", "gpt-6-luna"],
+    "claude": ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5", "claude-fable-5-2"],
+    "gemini": ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
+    "deepgram_en": ["nova-3-medical", "nova-3"],
+    "deepgram_vi": ["nova-3"],
+    "openai_transcribe": ["gpt-transcribe"],
 }
 
 
@@ -50,6 +53,19 @@ async def check_deepgram_key(key: str) -> None:
         raise ValueError(f"Could not reach Deepgram to check the key: {e}") from None
     if r.status_code in (401, 403):
         raise ValueError("Deepgram refused this key, nothing was changed")
+
+
+async def check_openai_key(key: str) -> None:
+    """Raise ValueError if OpenAI refuses the key."""
+    import httpx2 as httpx
+
+    try:
+        async with httpx.AsyncClient(timeout=10) as http:
+            r = await http.get("https://api.openai.com/v1/models", headers={"Authorization": f"Bearer {key}"})
+    except httpx.HTTPError as e:
+        raise ValueError(f"Could not reach OpenAI to check the key: {e}") from None
+    if r.status_code in (401, 403):
+        raise ValueError("OpenAI refused this key, nothing was changed")
 
 DEEPGRAM_USD_PER_MIN = 0.0077  # Nova-3 Medical streaming list price (approximate)
 # TRANSLATOR setting → whose API key pays for translation (control page: credit per key).
@@ -103,11 +119,23 @@ class Pipeline:
         self._asrs: dict = {}
         if demo:
             self.translator: Translator = DemoTranslator(self.terms, settings.context_segments, self.mode)
+            self.translator_vi_en = self.translator
             demo_asr = DemoStreamer(self._on_asr_message, self._on_asr_state)
             self._asrs = {"en": demo_asr, "vi": demo_asr}
         else:
-            self.translator = make_translator(settings, self.terms)
+            self.translator = self._new_translator(settings.translator, provider_model(settings, settings.translator))
             self.translator.mode = self.mode
+            # VI → EN may use its own provider/model (default: OpenAI GPT, see TRANSLATOR_VI_EN).
+            vi_choice = self._vi_en_choice()
+            if vi_choice == (settings.translator, getattr(self.translator, "model", None)):
+                self.translator_vi_en = self.translator
+            else:
+                try:
+                    self.translator_vi_en = self._new_translator(*vi_choice)
+                except Exception as e:
+                    log.warning("VI → EN translator %s · %s unavailable (%s): using EN → VI's", *vi_choice, e)
+                    self.translator_vi_en = self.translator
+            self._retired_translators: list = []
             chunked_vi = self._chunked_vi()
             model, language, keyterms = self._asr_params("en-vi" if chunked_vi else self.mode)
             deepgram = DeepgramStreamer(
@@ -125,7 +153,7 @@ class Pipeline:
             self._asrs = {"en": deepgram, "vi": deepgram}
             if chunked_vi:
                 self._asrs["vi"] = ChunkedTranscriber(
-                    settings.openai_api_key,
+                    settings.vi_asr_api_key,
                     model=settings.vi_asr_model,
                     language="vi",
                     sample_rate=source.sample_rate,
@@ -177,9 +205,6 @@ class Pipeline:
         self._first_tokens: deque[int] = deque(maxlen=20)
         self._last_force_final = 0.0
         self.forced_finals = 0
-        # Translation spending per provider before the last live switch (see apply_ai_config).
-        self._translation_by_provider: dict[str, float] = {}
-        self._translation_baseline = 0.0
 
     # ---------- lifecycle ----------
 
@@ -245,106 +270,248 @@ class Pipeline:
         log.info("Display cleared by the operator")
 
     # ---------- switching AI provider, model or API keys while running ----------
+    # Two independent parts, as on the control page:
+    #   speech recognition: English → Deepgram; Vietnamese → OpenAI transcribe (or Deepgram)
+    #   translation: one provider + model per direction (EN → VI, VI → EN), keys for OpenAI / Claude / Gemini
+
+    def _tr(self, mode: str):
+        """Translator for a direction (EN → VI and VI → EN may use different providers or models)."""
+        if mode == "vi-en":
+            return getattr(self, "translator_vi_en", None) or self.translator
+        return self.translator
+
+    def _translators(self) -> list:
+        """Every translator used this session (current and replaced), each once: for costs."""
+        out: list = []
+        for t in [self.translator, getattr(self, "translator_vi_en", None),
+                  *getattr(self, "_retired_translators", [])]:
+            if t is not None and all(t is not o for o in out):
+                out.append(t)
+        return out
+
+    def _provider_of(self, t) -> str:
+        return getattr(t, "v2t_provider", None) or self.settings.translator
+
+    def _has_key(self, provider: str, settings=None) -> bool:
+        s = settings or self.settings
+        return bool({"openai": s.openai_api_key, "gemini": s.gemini_api_key}.get(provider)
+                    if provider != "claude" else os.getenv("ANTHROPIC_API_KEY"))
+
+    def _new_translator(self, provider: str, model: str, settings=None):
+        s = dataclasses.replace(settings or self.settings, translator=provider)
+        if model:
+            setattr(s, MODEL_ATTR[provider], model)
+        t = make_translator(s, self.terms)
+        try:
+            t.v2t_provider = provider
+        except AttributeError:
+            pass
+        return t
+
+    def _vi_en_choice(self) -> tuple[str, str]:
+        """VI → EN translator: TRANSLATOR_VI_EN / MODEL_VI_EN (default OpenAI GPT), if its key is there."""
+        s = self.settings
+        provider = s.translator_vi_en if s.translator_vi_en in MODEL_ATTR else s.translator
+        if not self._has_key(provider):
+            provider = s.translator
+        return provider, s.model_vi_en if provider == s.translator_vi_en and s.model_vi_en \
+            else provider_model(s, provider)
 
     def ai_config(self) -> dict:
         s = self.settings
 
         def masked(key: str) -> str:
-            return f"…{key[-4:]}" if len(key) > 8 else ("set" if key else "")
+            return f"…{key[-4:]}" if len(key) > 8 else ("có" if key else "")
 
+        def direction(mode: str) -> dict:
+            t = self._tr(mode)
+            return {"provider": "demo" if self.demo else self._provider_of(t), "model": getattr(t, "model", "")}
+
+        vi_engine = "openai" if self._asrs.get("vi") is not self._asrs.get("en") else "deepgram"
         return {
             "demo": self.demo,
-            "translator": TRANSLATOR_PROVIDER.get(s.translator, s.translator),
-            "model": self.translator.model,
+            "translation": {"en-vi": direction("en-vi"), "vi-en": direction("vi-en")},
+            "speech": {"en_model": s.deepgram_model, "vi_engine": vi_engine,
+                       "vi_model": getattr(self._asrs.get("vi"), "model", "") if vi_engine == "openai"
+                       else s.deepgram_model_vi, "vi_fallback": self._vi_fallback},
             "models": MODEL_SUGGESTIONS,
-            "keys": {"deepgram": masked(s.deepgram_api_key), "openai": masked(s.openai_api_key),
-                     "anthropic": masked(os.getenv("ANTHROPIC_API_KEY", "")), "gemini": masked(s.gemini_api_key)},
+            "keys": {"deepgram": masked(s.deepgram_api_key), "openai_asr": masked(s.vi_asr_api_key),
+                     "openai": masked(s.openai_api_key), "anthropic": masked(os.getenv("ANTHROPIC_API_KEY", "")),
+                     "gemini": masked(s.gemini_api_key)},
         }
 
-    async def apply_ai_config(self, translator: str | None = None, model: str | None = None,
-                              keys: dict[str, str] | None = None) -> dict:
-        """Switch translation provider/model and/or API keys without restarting.
+    async def apply_translation(self, choice: dict[str, dict] | None = None,
+                                keys: dict[str, str] | None = None) -> dict:
+        """Switch the translator of either direction and/or the translation keys, without restarting.
 
-        A new translator is tried on one short sentence first; if that fails nothing changes. The context of
-        the previous sentences and the session's cost carry over. A new Deepgram key reconnects speech
-        recognition (about a second, buffered); a new OpenAI key is used from the next Vietnamese piece.
+        choice: {"en-vi": {"provider": "claude", "model": "claude-sonnet-5-5"}, "vi-en": {...}} (either part optional).
+        Each new translator first translates one test sentence; if any fails, nothing changes. The context of
+        the previous sentences carries over; the cost of the replaced translator stays in the session total.
         """
         if self.demo:
             raise ValueError("Demo mode has no API to switch")
-        keys = {k: v.strip() for k, v in (keys or {}).items() if v and v.strip()}
+        keys = {k: v.strip() for k, v in (keys or {}).items() if k in ("openai", "anthropic", "gemini") and v.strip()}
         s = self.settings
-        provider = {"anthropic": "claude", "chatgpt": "openai"}.get(translator or "", translator or "") \
-            or s.translator
-        if provider not in ("claude", "openai", "gemini"):
-            raise ValueError("Translator must be openai, claude or gemini")
-        if "deepgram" in keys:
-            await check_deepgram_key(keys["deepgram"])
-
-        # Settings as they would be after the change, tried on a copy first.
-        new = dataclasses.replace(s, translator=provider)
-        old_env_key = os.environ.get("ANTHROPIC_API_KEY")
+        new = dataclasses.replace(s)
         if "openai" in keys:
             new.openai_api_key = keys["openai"]
         if "gemini" in keys:
             new.gemini_api_key = keys["gemini"]
-        if model:
-            setattr(new, {"openai": "openai_model", "gemini": "gemini_model"}.get(provider, "claude_model"),
-                     model.strip())
-        rebuild = bool(translator or model or {"openai", "gemini", "anthropic"} & keys.keys())
-        tested: dict = {}
-        if rebuild:
-            if "anthropic" in keys:
-                os.environ["ANTHROPIC_API_KEY"] = keys["anthropic"]
-            try:
-                candidate = make_translator(new, self.terms)
-                result = await candidate.translate("Good morning, everyone.", _ignore, draft=True, mode="en-vi")
-            except Exception as e:  # SDK missing, bad settings
-                result = None
-                error = str(e)
-            else:
-                error = result.error or ("translation declined" if result.refused else "")
-            if result is None or error:
-                if "anthropic" in keys:  # put the old key back
-                    if old_env_key is None:
-                        os.environ.pop("ANTHROPIC_API_KEY", None)
-                    else:
-                        os.environ["ANTHROPIC_API_KEY"] = old_env_key
-                raise ValueError(f"The new setting did not work, nothing was changed: {error}")
-            tested = {"sample": result.vietnamese, "latency_ms": result.latency_ms}
-            # Keep the running totals and the context of previous sentences.
-            old = self.translator
-            self._translation_by_provider[TRANSLATOR_PROVIDER.get(s.translator, s.translator)] = \
-                self._translation_by_provider.get(TRANSLATOR_PROVIDER.get(s.translator, s.translator), 0.0) \
-                + old.usage.cost_usd - self._translation_baseline
-            self._translation_baseline = old.usage.cost_usd
-            candidate.usage = old.usage
-            candidate._histories = old._histories
-            candidate.mode = self.mode
-            self.translator = candidate
+        changed_key = {"openai": "openai" in keys, "gemini": "gemini" in keys, "claude": "anthropic" in keys}
+        targets: dict[str, tuple[str, str]] = {}
+        for mode in MODES:
+            cur = self._tr(mode)
+            want = (choice or {}).get(mode) or {}
+            provider = {"anthropic": "claude", "chatgpt": "openai"}.get(want.get("provider", ""),
+                                                                       want.get("provider", "")) or self._provider_of(cur)
+            if provider not in MODEL_ATTR:
+                raise ValueError("Translator must be openai, claude or gemini")
+            targets[mode] = (provider, (want.get("model") or "").strip() or
+                             (cur.model if provider == self._provider_of(cur) else provider_model(s, provider)))
 
-        # Commit the settings (shared with the credit tracker).
-        s.translator = new.translator
-        s.openai_model, s.claude_model, s.gemini_model = new.openai_model, new.claude_model, new.gemini_model
+        old_env_key = os.environ.get("ANTHROPIC_API_KEY")
+        if "anthropic" in keys:
+            os.environ["ANTHROPIC_API_KEY"] = keys["anthropic"]
+        built: dict[tuple[str, str], object] = {}
+        result_for: dict[str, object] = {}
+        tested: dict = {}
+        try:
+            for mode, (provider, model) in targets.items():
+                cur = self._tr(mode)
+                if (provider, model) == (self._provider_of(cur), cur.model) and not changed_key[provider]:
+                    result_for[mode] = cur
+                    continue
+                if not self._has_key(provider, new):
+                    raise ValueError(f"No API key for {provider}: type it in the key boxes")
+                if (provider, model) not in built:
+                    built[(provider, model)] = self._new_translator(provider, model, new)
+                cand = built[(provider, model)]
+                sample = "Good morning, everyone." if mode == "en-vi" else "Xin chào quý vị đồng nghiệp."
+                r = await cand.translate(sample, _ignore, draft=True, mode=mode)
+                if r.error or r.refused:
+                    raise ValueError(f"{provider} · {model}: {r.error or 'translation declined'}")
+                tested[mode] = {"sample": r.vietnamese, "latency_ms": r.latency_ms}
+                result_for[mode] = cand
+        except Exception as e:
+            if "anthropic" in keys:  # put the old key back
+                if old_env_key is None:
+                    os.environ.pop("ANTHROPIC_API_KEY", None)
+                else:
+                    os.environ["ANTHROPIC_API_KEY"] = old_env_key
+            raise ValueError(f"The new setting did not work, nothing was changed: {e}") from None
+
+        # Commit: keep the context of previous sentences; replaced translators stay counted for cost.
+        for mode in MODES:
+            new_t, old_t = result_for[mode], self._tr(mode)
+            if new_t is not old_t:
+                new_t._histories[mode] = old_t._histories[mode]
+                new_t.mode = mode
+        previous = self._translators()
+        self.translator, self.translator_vi_en = result_for["en-vi"], result_for["vi-en"]
+        self._retired_translators = [t for t in previous if t is not self.translator and t is not self.translator_vi_en]
+        s.translator = targets["en-vi"][0]
+        setattr(s, MODEL_ATTR[s.translator], targets["en-vi"][1])
+        s.translator_vi_en, s.model_vi_en = targets["vi-en"]
         s.openai_api_key, s.gemini_api_key = new.openai_api_key, new.gemini_api_key
-        if "openai" in keys:
-            for asr in self._all_asrs() + self._retired_asrs:
-                if getattr(asr, "provider", "") == "openai":
-                    asr.api_key = keys["openai"]
-        if "deepgram" in keys:
-            s.deepgram_api_key = keys["deepgram"]
-            for asr in self._all_asrs():
-                if isinstance(asr, DeepgramStreamer):
-                    await asr.set_api_key(keys["deepgram"])
-        log.info("AI settings changed: translator %s, model %s, new keys: %s", s.translator, self.translator.model,
-                 ", ".join(sorted(keys)) or "none")
+        log.info("Translation changed: EN→VI %s · %s, VI→EN %s · %s, new keys: %s", *targets["en-vi"],
+                 *targets["vi-en"], ", ".join(sorted(keys)) or "none")
         await self._push_status()
         return {**self.ai_config(), "test": tested}
+
+    async def apply_speech(self, en_model: str | None = None, vi_engine: str | None = None,
+                           vi_model: str | None = None, keys: dict[str, str] | None = None) -> dict:
+        """Switch speech recognition while running: Deepgram model/key for English speakers, and
+        OpenAI transcribe (model, key) or Deepgram for Vietnamese speakers. Keys are checked first."""
+        if self.demo:
+            raise ValueError("Demo mode has no API to switch")
+        keys = {k: v.strip() for k, v in (keys or {}).items() if k in ("deepgram", "openai_asr") and v.strip()}
+        s = self.settings
+        if vi_engine not in (None, "", "openai", "deepgram"):
+            raise ValueError("Vietnamese speech recognition must be openai or deepgram")
+        if "deepgram" in keys:
+            await check_deepgram_key(keys["deepgram"])
+        if "openai_asr" in keys:
+            await check_openai_key(keys["openai_asr"])
+        current = "openai" if self._asrs["vi"] is not self._asrs["en"] else "deepgram"
+        target = vi_engine or current
+        if target == "openai" and not (keys.get("openai_asr") or s.vi_asr_api_key):
+            raise ValueError("Type an OpenAI key for Vietnamese speech recognition")
+
+        deepgram = self._asrs["en"]
+        if "deepgram" in keys:
+            s.deepgram_api_key = keys["deepgram"]
+            await deepgram.set_api_key(keys["deepgram"])
+        if "openai_asr" in keys:
+            s.vi_asr_api_key = keys["openai_asr"]
+        if en_model and en_model.strip() and en_model.strip() != s.deepgram_model:
+            s.deepgram_model = en_model.strip()
+            if self.asr is deepgram and self.mode == "en-vi":
+                await deepgram.set_language(*self._asr_params("en-vi"))
+        if target == "openai":
+            if vi_model and vi_model.strip():
+                s.vi_asr_model = vi_model.strip()
+            if current == "openai":
+                chunked = self._asrs["vi"]
+                chunked.model, chunked.api_key = s.vi_asr_model, s.vi_asr_api_key
+            else:
+                await self._route_vi_to_openai()
+        else:
+            if vi_model and vi_model.strip():
+                s.deepgram_model_vi = vi_model.strip()
+            if current == "openai":
+                s.vi_asr = "deepgram"
+                await self._route_vi_to_deepgram()
+            elif self.mode == "vi-en":
+                await deepgram.set_language(*self._asr_params("vi-en"))
+        s.vi_asr = target
+        log.info("Speech recognition changed: EN Deepgram %s; VI %s %s; new keys: %s", s.deepgram_model, target,
+                 s.vi_asr_model if target == "openai" else s.deepgram_model_vi, ", ".join(sorted(keys)) or "none")
+        await self._push_status()
+        return self.ai_config()
+
+    async def _route_vi_to_openai(self) -> None:
+        """Vietnamese speakers go (back) to OpenAI transcribe: a fresh recognizer, the old one stays counted."""
+        s = self.settings
+        s.vi_asr = "openai"
+        self._vi_fallback = ""
+        deepgram = self._asrs["en"]
+        self._keyterms_by_lang["vi"] = load_keyterms(s.keyterms_path, self.terms, "vi")
+        chunked = ChunkedTranscriber(
+            s.vi_asr_api_key, model=s.vi_asr_model, language="vi", sample_rate=self.source.sample_rate,
+            channels=self.source.channels, keyterms=self._keyterms_by_lang["vi"], topic=s.vi_asr_topic,
+            max_piece_s=s.vi_piece_max_ms / 1000, on_message=self._message_from("vi"),
+            on_state=self._state_from("vi"), on_fatal=self._fallback_vi_to_deepgram)
+        self._asrs["vi"] = chunked
+        self._tasks.append(asyncio.create_task(chunked.run(), name="asr-vi"))
+        if self.mode == "vi-en":
+            self.asr, self.keyterms = chunked, self._keyterms_by_lang["vi"]
+            await deepgram.pause()
+            await deepgram.set_language(*self._asr_params("en-vi"))  # ready for the next English speaker
+            if self.paused:
+                await chunked.pause()
+        else:
+            await chunked.pause()
+
+    async def _route_vi_to_deepgram(self) -> None:
+        old, deepgram = self._asrs.get("vi"), self._asrs.get("en")
+        if old is None or old is deepgram or deepgram is None:
+            return
+        self._retired_asrs.append(old)
+        self._asrs["vi"] = deepgram
+        self._keyterms_by_lang["vi"] = []  # Deepgram Vietnamese drops speech with key terms (see _load_keyterms)
+        await old.pause()
+        if self.mode == "vi-en":
+            self.keyterms = []
+            self.asr = deepgram
+            await deepgram.set_language(*self._asr_params("vi-en"))
+            if not self.paused:
+                await deepgram.resume()
 
     def _chunked_vi(self) -> bool:
         """Use gpt-transcribe for Vietnamese speakers (VI_ASR=openai, the default) if there is a key."""
         if self.settings.vi_asr != "openai" or self._vi_fallback:
             return False
-        if not self.settings.openai_api_key:
+        if not self.settings.vi_asr_api_key:
             log.warning("VI_ASR=openai but OPENAI_API_KEY is empty: Vietnamese speech will use Deepgram "
                         "(much less accurate on medical terms)")
             return False
@@ -367,19 +534,9 @@ class Pipeline:
         if self._vi_fallback or old is None or old is deepgram or deepgram is None:
             return
         self._vi_fallback = reason
-        self._retired_asrs.append(old)
-        self._asrs["vi"] = deepgram
-        self._keyterms_by_lang["vi"] = []  # Deepgram Vietnamese drops speech with key terms (see _load_keyterms)
         log.error("OpenAI speech recognition stopped (%s). Vietnamese speech now uses Deepgram %s.",
                   reason, self.settings.deepgram_model_vi)
-        await old.pause()
-        if self.mode == "vi-en":
-            self.keyterms = []
-            self.asr = deepgram
-            model, language, keyterms = self._asr_params("vi-en")
-            await deepgram.set_language(model, language, keyterms)
-            if not self.paused:
-                await deepgram.resume()
+        await self._route_vi_to_deepgram()
         await self._push_status()
 
     def _message_from(self, lang: str):
@@ -425,7 +582,6 @@ class Pipeline:
         await self.hub.interim("")
         await self.hub.draft("")
         self.mode = mode
-        self.translator.mode = mode
         self.segmenter.set_language(SOURCE_LANG[mode])
         self.keyterms = self._keyterms_by_lang[SOURCE_LANG[mode]]
         new_asr = self._asrs[SOURCE_LANG[mode]]
@@ -444,7 +600,8 @@ class Pipeline:
     async def reload_terms(self) -> dict:
         self.terms = load_glossary(self.settings.glossary_path)
         self._load_keyterms()
-        self.translator.set_glossary(self.terms)
+        for t in (self.translator, self._tr("vi-en")):
+            t.set_glossary(self.terms)
         en_asr, vi_asr = self._asrs["en"], self._asrs["vi"]
         if vi_asr is en_asr:
             await en_asr.set_keyterms(self._asr_params(self.mode)[2])
@@ -628,12 +785,12 @@ class Pipeline:
         async def on_delta(text: str) -> None:
             await self.hub.segment_delta(sid, text)
 
-        result = await self.translator.translate(segment, on_delta, mode=mode)
+        result = await self._tr(mode).translate(segment, on_delta, mode=mode)
         if result.error and not result.vietnamese and _is_temporary(result.error):
             # Busy/overloaded service: one more try a little later. The line keeps its place on screen.
             log.info("Segment %d: %s; retrying in %.1fs", sid, result.error, LATE_RETRY_S)
             await asyncio.sleep(LATE_RETRY_S)
-            result = await self.translator.translate(segment, on_delta, mode=mode)
+            result = await self._tr(mode).translate(segment, on_delta, mode=mode)
 
         error = result.error
         if error and draft_vi and not result.vietnamese:
@@ -712,7 +869,7 @@ class Pipeline:
             pass
 
         try:
-            result = await self.translator.translate(text, ignore, draft=True, mode=mode)
+            result = await self._tr(mode).translate(text, ignore, draft=True, mode=mode)
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -772,14 +929,23 @@ class Pipeline:
             role = f"Speech recognition ({'/'.join(langs)})" if langs else "Speech recognition (stopped)"
             add(getattr(asr, "provider", "deepgram"), role,
                 asr.audio_seconds / 60 * getattr(asr, "usd_per_min", DEEPGRAM_USD_PER_MIN))
-        for provider, usd in getattr(self, "_translation_by_provider", {}).items():
-            add(provider, "Translation (earlier)", usd)
-        add(TRANSLATOR_PROVIDER.get(self.settings.translator, self.settings.translator), "Translation",
-            self.translator.usage.cost_usd - getattr(self, "_translation_baseline", 0.0))
+        for t in self._translators():
+            p = self._provider_of(t)
+            add(TRANSLATOR_PROVIDER.get(p, p), "Translation", t.usage.cost_usd)
         return out
 
+    def _translation_usage(self) -> Usage:
+        """Tokens and cost of every translator used this session (both directions, replaced ones too)."""
+        total = Usage()
+        for t in self._translators():
+            u = t.usage
+            for f in ("requests", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens",
+                      "cost_usd"):
+                setattr(total, f, getattr(total, f) + (getattr(u, f, 0) or 0))
+        return total
+
     def status(self) -> dict:
-        usage = self.translator.usage
+        usage = self._translation_usage()
         dg_usd = 0.0 if self.demo else sum(a.audio_seconds / 60 * getattr(a, "usd_per_min", DEEPGRAM_USD_PER_MIN)
                                            for a in self._billed_asrs())
         total_usd = dg_usd + usage.cost_usd
@@ -798,7 +964,9 @@ class Pipeline:
             "asr_detail": self.asr_detail,
             "source": getattr(self.source, "name", "demo"),
             "level_db": round(self.level_db, 1),
-            "model": self.translator.model,
+            "model": getattr(self._tr(self.mode), "model", ""),
+            "model_en_vi": getattr(self.translator, "model", ""),
+            "model_vi_en": getattr(self._tr("vi-en"), "model", ""),
             "segments": self.seg_id,
             "drafts": self.draft_count if self.live_draft else None,
             "forced_finals": self.forced_finals,

@@ -118,18 +118,17 @@
   .qr img { width: 150px; height: 150px; background: #fff; border-radius: 12px; padding: 6px; border: 1px solid var(--line); }
   .url { font-weight: 600; word-break: break-all; }
 
-  .credits { display: grid; gap: 10px; }
-  .credit { border: 1px solid var(--line); border-radius: 12px; padding: 12px; min-width: 0; background: var(--panel-2); }
-  .credit .name { font-weight: 600; } .credit .roles { color: var(--muted); font-size: .82rem; }
-  .credit .big { margin-top: 4px; font-size: 1.2rem; }
-  .credit form { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
-  .credit input { width: 110px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
-  .credit form button { padding: 6px 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; font-size: .82rem; }
   details summary { cursor: pointer; color: var(--muted); font-size: .85rem; }
   .form-row { display: flex; gap: 10px; flex-wrap: wrap; }
   .form-row label, .keys label { display: flex; flex-direction: column; gap: 4px; font-size: .8rem; color: var(--muted); flex: 1; min-width: 120px; }
   .form-row input, .form-row select, .keys input { padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font-size: .92rem; }
   .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .keys.three { grid-template-columns: 1fr 1fr 1fr; }
+  @media (max-width: 760px) { .keys.three { grid-template-columns: 1fr; } }
+  .sub-h { font-weight: 600; font-size: .86rem; margin: 12px 0 6px; }
+  .picker { display: flex; flex-direction: column; gap: 6px; }
+  .picker select, .picker input { width: 100%; }
+  select:disabled { opacity: .7; }
   @media (max-width: 560px) { .keys { grid-template-columns: 1fr; } }
   .cur { color: var(--faint); font-weight: 400; }
   .brief-list { display: grid; gap: 8px; margin-top: 10px; }
@@ -251,6 +250,52 @@
           </table>
         </div>
       </div>
+
+      <div class="card" id="speechCard">
+        <h2>1 · Ghi âm (nhận dạng giọng nói)</h2>
+        <div class="small" style="margin:0 0 12px">Đổi ngay khi đang chạy. Key được kiểm tra trước, sai thì giữ cấu hình cũ.</div>
+        <div class="sub-h">Diễn giả nói tiếng Anh</div>
+        <div class="form-row">
+          <label>Công cụ<select disabled><option>Deepgram</option></select></label>
+          <label style="flex:2">Model<span class="picker"><select id="enModelSel"></select><input id="enModelTxt" placeholder="tên model" hidden></span></label>
+        </div>
+        <div class="sub-h">Diễn giả nói tiếng Việt</div>
+        <div class="form-row">
+          <label>Công cụ<select id="viEngine"><option value="openai">OpenAI</option><option value="deepgram">Deepgram</option></select></label>
+          <label style="flex:2">Model<span class="picker"><select id="viModelSel"></select><input id="viModelTxt" placeholder="tên model" hidden></span></label>
+        </div>
+        <div class="keys">
+          <label>Deepgram key <span class="cur" id="curDeepgram"></span><input type="password" id="keyDeepgram" autocomplete="off" placeholder="để trống = giữ key hiện tại"></label>
+          <label>OpenAI key (ghi âm) <span class="cur" id="curOpenaiAsr"></span><input type="password" id="keyOpenaiAsr" autocomplete="off" placeholder="để trống = giữ key hiện tại"></label>
+        </div>
+        <div class="small warn" id="viFallback" hidden></div>
+        <label class="check save-row" style="margin-top:8px" hidden><input type="checkbox" id="speechSave"> Lưu vào .env để lần chạy sau dùng luôn</label>
+        <div class="actions" style="margin-top:10px"><button class="btn primary" id="speechApply">Kiểm tra &amp; áp dụng</button></div>
+        <div class="small" id="speechMsg"></div>
+      </div>
+
+      <div class="card" id="trCard">
+        <h2>2 · Dịch thuật</h2>
+        <div class="small" style="margin:0 0 12px">Mỗi chiều dịch chọn riêng nhà cung cấp và model. Hệ thống dịch thử một câu trước khi đổi.</div>
+        <div class="sub-h">EN → VI · diễn giả nước ngoài</div>
+        <div class="form-row">
+          <label>Nhà cung cấp<select id="prov-en-vi"><option value="openai">OpenAI (GPT)</option><option value="claude">Claude (Anthropic)</option><option value="gemini">Gemini (Google)</option></select></label>
+          <label style="flex:2">Model<span class="picker"><select id="modelSel-en-vi"></select><input id="modelTxt-en-vi" placeholder="tên model" hidden></span></label>
+        </div>
+        <div class="sub-h">VI → EN · diễn giả Việt Nam</div>
+        <div class="form-row">
+          <label>Nhà cung cấp<select id="prov-vi-en"><option value="openai">OpenAI (GPT)</option><option value="claude">Claude (Anthropic)</option><option value="gemini">Gemini (Google)</option></select></label>
+          <label style="flex:2">Model<span class="picker"><select id="modelSel-vi-en"></select><input id="modelTxt-vi-en" placeholder="tên model" hidden></span></label>
+        </div>
+        <div class="keys three">
+          <label>OpenAI key <span class="cur" id="curOpenai"></span><input type="password" id="keyOpenai" autocomplete="off" placeholder="để trống = giữ key hiện tại"></label>
+          <label>Claude key <span class="cur" id="curAnthropic"></span><input type="password" id="keyAnthropic" autocomplete="off" placeholder="để trống = giữ key hiện tại"></label>
+          <label>Gemini key <span class="cur" id="curGemini"></span><input type="password" id="keyGemini" autocomplete="off" placeholder="để trống = giữ key hiện tại"></label>
+        </div>
+        <label class="check save-row" style="margin-top:8px" hidden><input type="checkbox" id="trSave"> Lưu vào .env để lần chạy sau dùng luôn</label>
+        <div class="actions" style="margin-top:10px"><button class="btn primary" id="trApply">Kiểm tra &amp; áp dụng</button></div>
+        <div class="small" id="trMsg"></div>
+      </div>
     </div>
 
     <div class="col">
@@ -297,31 +342,6 @@
         <div class="small" id="briefNote"></div>
       </div>
 
-      <div class="card">
-        <h2>Mô hình AI &amp; API key</h2>
-        <div class="small" style="margin:0 0 10px">Đổi ngay khi đang chạy, không cần khởi động lại. Hệ thống dịch thử một câu trước, nếu lỗi thì giữ cấu hình cũ.</div>
-        <div class="form-row">
-          <label>Dịch bằng<select id="aiProvider"><option value="openai">OpenAI</option><option value="claude">Claude (Anthropic)</option><option value="gemini">Gemini (Google)</option></select></label>
-          <label style="flex:2">Model<input id="aiModel" list="aiModels" autocomplete="off" spellcheck="false"><datalist id="aiModels"></datalist></label>
-        </div>
-        <div class="keys">
-          <label>Deepgram key <span class="cur" id="curDeepgram"></span><input type="password" id="keyDeepgram" autocomplete="off" placeholder="để trống = giữ key hiện tại"></label>
-          <label>OpenAI key <span class="cur" id="curOpenai"></span><input type="password" id="keyOpenai" autocomplete="off" placeholder="để trống = giữ key hiện tại"></label>
-          <label>Anthropic key <span class="cur" id="curAnthropic"></span><input type="password" id="keyAnthropic" autocomplete="off" placeholder="để trống = giữ key hiện tại"></label>
-          <label>Gemini key <span class="cur" id="curGemini"></span><input type="password" id="keyGemini" autocomplete="off" placeholder="để trống = giữ key hiện tại"></label>
-        </div>
-        <label class="check" id="aiSaveRow" style="margin-top:8px" hidden><input type="checkbox" id="aiSave"> Lưu vào .env để lần chạy sau dùng luôn</label>
-        <div class="actions" style="margin-top:10px"><button class="btn primary" id="aiApply">Kiểm tra &amp; áp dụng</button></div>
-        <div class="small" id="aiMsg"></div>
-      </div>
-
-      <div class="card">
-        <div class="card-head"><h2>Số dư API</h2><button class="btn sm" id="creditRefresh">Làm mới</button></div>
-        <div class="credits" id="credits"><div class="small">Đang tải…</div></div>
-        <details style="margin-top:10px"><summary>Cách tính</summary>
-          <div class="small">Chỉ Deepgram cho đọc số dư tự động. Với các key khác, nhập số dư (USD) từ trang billing rồi bấm Lưu: ứng dụng trừ dần chi phí ước tính từ đó. Số giờ còn lại = số dư ÷ tốc độ chi tiêu của phiên này.</div>
-        </details>
-      </div>
     </div>
   </div>
 </div>
@@ -377,7 +397,6 @@
       $("url").textContent = d.url;
       $("urlNote").textContent = d.public ? "Mở được từ bất kỳ mạng nào (4G, Wi-Fi bệnh viện)." : "Điện thoại phải dùng chung Wi-Fi với máy này.";
     }).catch(() => {});
-    loadCredits(false); setInterval(() => loadCredits(false), 30000);
     loadFeedback(); setInterval(loadFeedback, 15000);
     loadAi(); loadBrief();
     connect();
@@ -634,47 +653,6 @@
     if (confirm("Xóa nội dung trên mọi màn hình bác sĩ?\nBản ghi (transcript) vẫn được lưu đầy đủ.")) post("/api/reset-display", "Đã xóa màn hình");
   };
 
-  // ---- AI provider, model and API keys, changed while running ----
-  let aiModels = {};
-  const KEY_FIELDS = { deepgram: "Deepgram", openai: "Openai", anthropic: "Anthropic", gemini: "Gemini" };
-  function renderAi(d) {
-    aiModels = d.models || {};
-    $("aiProvider").value = d.translator;
-    $("aiModel").value = d.model;
-    fillModels();
-    for (const [k, id] of Object.entries(KEY_FIELDS)) $("cur" + id).textContent = d.keys[k] ? `(đang dùng ${d.keys[k]})` : "(chưa có)";
-    $("aiSaveRow").hidden = !d.can_save;
-    $("aiApply").disabled = d.demo;
-    if (d.demo) $("aiMsg").textContent = "Chế độ demo không dùng API.";
-  }
-  function fillModels() {
-    $("aiModels").innerHTML = "";
-    for (const m of aiModels[$("aiProvider").value] || []) { const o = document.createElement("option"); o.value = m; $("aiModels").append(o); }
-  }
-  $("aiProvider").onchange = () => { fillModels(); $("aiModel").value = (aiModels[$("aiProvider").value] || [""])[0]; };
-  async function loadAi() {
-    try { const r = await api("/api/ai-config"); if (r.ok) renderAi(await r.json()); } catch {}
-  }
-  $("aiApply").onclick = async () => {
-    const keys = {};
-    for (const [k, id] of Object.entries(KEY_FIELDS)) { const v = $("key" + id).value.trim(); if (v) keys[k] = v; }
-    $("aiApply").disabled = true; $("aiMsg").className = "small"; $("aiMsg").textContent = "Đang dịch thử với cấu hình mới…";
-    try {
-      const r = await api("/api/ai-config", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ translator: $("aiProvider").value, model: $("aiModel").value.trim() || null, keys, save: $("aiSave").checked }) });
-      const d = await r.json();
-      if (!r.ok) { $("aiMsg").className = "small bad"; $("aiMsg").textContent = "Không áp dụng: " + (d.detail?.[0]?.msg || d.detail || r.status); }
-      else {
-        renderAi(d);
-        Object.values(KEY_FIELDS).forEach((id) => { $("key" + id).value = ""; });
-        $("aiMsg").className = "small ok";
-        $("aiMsg").textContent = `✓ Đang dùng ${d.translator} · ${d.model}` + (d.test?.sample ? ` · dịch thử: "${d.test.sample}" (${(d.test.latency_ms / 1000).toFixed(1)} s)` : "")
-          + (d.saved ? " · đã lưu vào .env" : "");
-      }
-    } catch (e) { $("aiMsg").className = "small bad"; $("aiMsg").textContent = "Lỗi: " + e; }
-    $("aiApply").disabled = false;
-  };
-
   // ---- meeting record (full text + AI summary) ----
   const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   $("briefDate").value = today();
@@ -714,68 +692,84 @@
     loadBrief();
   };
 
-  // ---- API credit left ----
-  const usd = (v) => (v < 0 ? "-$" : "$") + Math.abs(v).toFixed(2);
-  const ago = (s) => s < 60 ? "vừa xong" : `${Math.round(s / 60)} phút trước`;
-  const creditRows = {};
-  function creditRow(p) {
-    if (creditRows[p.provider]) return creditRows[p.provider];
-    const el = document.createElement("div");
-    el.className = "credit";
-    el.innerHTML = `<div class="name"></div><div class="roles"></div><div class="big">–</div>
-      <div class="small src"></div><div class="small rate"></div>
-      <form><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="số dư $" aria-label="Số dư (USD)">
-        <button type="submit">Lưu</button><button type="button" class="clear">Xóa</button>
-        <a target="_blank" rel="noopener">Trang billing ↗</a></form>`;
-    const input = el.querySelector("input");
-    el.querySelector("form").onsubmit = (e) => {
-      e.preventDefault();
-      const v = parseFloat(input.value);
-      if (!isFinite(v) || v < 0) { say("Nhập số dư bằng USD, ví dụ 12.50"); return; }
-      saveCredit(p.provider, v).then((ok) => { if (ok) { input.value = ""; input.blur(); } });
-    };
-    el.querySelector(".clear").onclick = () => saveCredit(p.provider, null);
-    $("credits").appendChild(el);
-    return (creditRows[p.provider] = el);
+  // ---- AI settings, changed while running: 1. speech recognition, 2. translation ----
+  let aiModels = {};
+  const OTHER = "__other__";
+  // A model list with "Khác…" (type any name) at the end.
+  function fillPicker(selId, txtId, list, current) {
+    const sel = $(selId), txt = $(txtId);
+    sel.innerHTML = "";
+    const names = [...list];
+    if (current && !names.includes(current)) names.unshift(current);
+    for (const m of names) { const o = document.createElement("option"); o.value = o.textContent = m; sel.append(o); }
+    const o = document.createElement("option"); o.value = OTHER; o.textContent = "Khác… (tự nhập)"; sel.append(o);
+    sel.value = current || names[0] || OTHER;
+    txt.hidden = sel.value !== OTHER;
+    sel.onchange = () => { txt.hidden = sel.value !== OTHER; if (!txt.hidden) txt.focus(); };
   }
-  function renderCredits(d) {
-    if (!d.providers.length) { $("credits").innerHTML = '<div class="small">Không dùng API trả phí (chế độ demo).</div>'; return; }
-    $("credits").querySelectorAll(":scope > .small").forEach((n) => n.remove());
-    for (const p of d.providers) {
-      const el = creditRow(p);
-      el.querySelector(".name").textContent = p.label + (p.key_set ? "" : " · thiếu key");
-      el.querySelector(".name").className = "name" + (p.key_set ? "" : " bad");
-      el.querySelector(".roles").textContent = p.roles.join(" · ");
-      const big = el.querySelector(".big");
-      if (p.remaining_usd == null) { big.textContent = "chưa rõ"; big.className = "big"; }
-      else {
-        big.textContent = `${usd(p.remaining_usd)} ≈ ${Math.round(p.remaining_usd * d.usd_to_vnd).toLocaleString("vi-VN")} ₫`;
-        const h = p.hours_left;
-        big.className = "big " + (p.remaining_usd <= 0 || (h != null && h < 2) ? "bad"
-          : (h != null && h < 7) || (h == null && p.remaining_usd < 1) ? "warn" : "ok");
-      }
-      let src = p.source === "live" ? `Đọc trực tiếp từ Deepgram · ${ago(p.checked_s_ago)}`
-        : p.source === "manual" ? `Đã nhập ${usd(p.typed_usd)} · trừ ${usd(p.spent_since_typed_usd)} đã dùng` : p.note;
-      if (p.error) src += ` · chưa đọc được: ${p.error}`;
-      el.querySelector(".src").textContent = src;
-      el.querySelector(".rate").textContent = `Phiên này: ${usd(p.spent_usd)}` +
-        (p.rate_usd_per_hour ? ` · ~${usd(p.rate_usd_per_hour)}/giờ` : "") + (p.hours_left != null ? ` · còn ≈ ${p.hours_left} giờ` : "");
-      const link = el.querySelector("a"); link.href = p.billing_url; link.hidden = !p.billing_url;
-      el.querySelector(".clear").hidden = p.source !== "manual";
+  const pickerValue = (selId, txtId) => $(selId).value === OTHER ? $(txtId).value.trim() : $(selId).value;
+  const viModels = () => aiModels[$("viEngine").value === "openai" ? "openai_transcribe" : "deepgram_vi"] || [];
+
+  let aiCfg = null;
+  function renderAi(d) {
+    aiCfg = d;
+    aiModels = d.models || {};
+    const sp = d.speech;
+    fillPicker("enModelSel", "enModelTxt", aiModels.deepgram_en || [], sp.en_model);
+    $("viEngine").value = sp.vi_engine;
+    fillPicker("viModelSel", "viModelTxt", viModels(), sp.vi_model);
+    $("viFallback").hidden = !sp.vi_fallback;
+    $("viFallback").textContent = sp.vi_fallback ? `⚠ OpenAI lỗi (${sp.vi_fallback}): tiếng Việt đang tạm dùng Deepgram. Nhập key OpenAI mới rồi áp dụng để quay lại.` : "";
+    for (const mode of ["en-vi", "vi-en"]) {
+      const t = d.translation[mode];
+      if (t.provider !== "demo") $("prov-" + mode).value = t.provider;
+      fillPicker("modelSel-" + mode, "modelTxt-" + mode, aiModels[$("prov-" + mode).value] || [], t.model);
     }
+    const keys = { Deepgram: "deepgram", OpenaiAsr: "openai_asr", Openai: "openai", Anthropic: "anthropic", Gemini: "gemini" };
+    for (const [id, k] of Object.entries(keys)) $("cur" + id).textContent = d.keys[k] ? `(đang dùng ${d.keys[k]})` : "(chưa có)";
+    document.querySelectorAll(".save-row").forEach((r) => { r.hidden = !d.can_save; });
+    $("speechApply").disabled = $("trApply").disabled = d.demo;
+    if (d.demo) $("trMsg").textContent = $("speechMsg").textContent = "Chế độ demo không dùng API.";
   }
-  async function loadCredits(refresh) {
-    try { const r = await api("/api/credits" + (refresh ? "?refresh=1" : "")); if (r.ok) renderCredits(await r.json()); } catch {}
+  $("viEngine").onchange = () => fillPicker("viModelSel", "viModelTxt", viModels(), "");
+  for (const mode of ["en-vi", "vi-en"]) {
+    $("prov-" + mode).onchange = () => fillPicker("modelSel-" + mode, "modelTxt-" + mode, aiModels[$("prov-" + mode).value] || [], "");
   }
-  async function saveCredit(provider, value) {
+  async function loadAi() {
+    try { const r = await api("/api/ai-config"); if (r.ok) renderAi(await r.json()); } catch {}
+  }
+  const errText = (d, r) => Array.isArray(d.detail) ? d.detail.map((x) => x.msg).join("; ") : (d.detail || r.status);
+  async function applyAi(path, body, btn, msg, keyIds, ok) {
+    btn.disabled = true; msg.className = "small"; msg.textContent = "Đang kiểm tra cấu hình mới…";
     try {
-      const r = await api(`/api/credits/${provider}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usd: value }) });
+      const r = await api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const d = await r.json();
-      if (!r.ok) { say("Lỗi: " + (d.detail || r.status)); return false; }
-      say(value == null ? "Đã xóa số dư ✓" : "Đã lưu số dư ✓"); renderCredits(d); return true;
-    } catch (e) { say("Lỗi: " + e); return false; }
+      if (!r.ok) { msg.className = "small bad"; msg.textContent = "Không áp dụng: " + errText(d, r); }
+      else {
+        renderAi(d); keyIds.forEach((id) => { $(id).value = ""; });
+        msg.className = "small ok"; msg.textContent = "✓ " + ok(d) + (d.saved ? " · đã lưu vào .env" : "");
+      }
+    } catch (e) { msg.className = "small bad"; msg.textContent = "Lỗi: " + e; }
+    btn.disabled = false;
   }
-  $("creditRefresh").onclick = () => loadCredits(true);
+  const typedKeys = (map) => Object.fromEntries(Object.entries(map).map(([k, id]) => [k, $(id).value.trim()]).filter(([, v]) => v));
+  $("speechApply").onclick = () => applyAi("/api/ai-config/speech", {
+    en_model: pickerValue("enModelSel", "enModelTxt"), vi_engine: $("viEngine").value,
+    vi_model: pickerValue("viModelSel", "viModelTxt"),
+    keys: typedKeys({ deepgram: "keyDeepgram", openai_asr: "keyOpenaiAsr" }), save: $("speechSave").checked,
+  }, $("speechApply"), $("speechMsg"), ["keyDeepgram", "keyOpenaiAsr"],
+  (d) => `Tiếng Anh: Deepgram ${d.speech.en_model} · Tiếng Việt: ${d.speech.vi_engine === "openai" ? "OpenAI" : "Deepgram"} ${d.speech.vi_model}`);
+  $("trApply").onclick = () => {
+    const dir = (mode) => ({ provider: $("prov-" + mode).value, model: pickerValue("modelSel-" + mode, "modelTxt-" + mode) });
+    applyAi("/api/ai-config/translation", {
+      "en-vi": dir("en-vi"), "vi-en": dir("vi-en"),
+      keys: typedKeys({ openai: "keyOpenai", anthropic: "keyAnthropic", gemini: "keyGemini" }), save: $("trSave").checked,
+    }, $("trApply"), $("trMsg"), ["keyOpenai", "keyAnthropic", "keyGemini"], (d) => {
+      const t = d.translation, test = d.test || {};
+      const line = (m, label) => `${label}: ${t[m].provider} · ${t[m].model}` + (test[m] ? ` (dịch thử ${(test[m].latency_ms / 1000).toFixed(1)} s: "${test[m].sample}")` : "");
+      return line("en-vi", "EN→VI") + " · " + line("vi-en", "VI→EN");
+    });
+  };
 
   // ---- live status over WebSocket ----
   let delay = 500;

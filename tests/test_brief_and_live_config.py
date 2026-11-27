@@ -194,8 +194,10 @@ class FakeTranslator:
         self._histories = {"en-vi": [], "vi-en": []}
         self.mode = "en-vi"
         self.effort = ""
+        self.calls = []
 
     async def translate(self, segment, on_delta, draft=False, mode=None):
+        self.calls.append(mode)
         if self.fail:
             return TranslationResult("", error="key rejected")
         return TranslationResult("Chào buổi sáng mọi người.", latency_ms=500)
@@ -204,52 +206,150 @@ class FakeTranslator:
         pass
 
 
-def _pipeline(monkeypatch, made, tmp):
+def _pipeline(monkeypatch, made, tmp, vi_en=("openai", "gpt-6-luna")):
     def fake_make(settings, terms):
-        t = FakeTranslator(settings.translator, {"openai": settings.openai_model, "gemini": settings.gemini_model}
-                           .get(settings.translator, settings.claude_model),
-                           fail=settings.openai_api_key.startswith(REJECTED))
+        model = {"openai": settings.openai_model, "gemini": settings.gemini_model}.get(settings.translator,
+                                                                                       settings.claude_model)
+        t = FakeTranslator(settings.translator, model, fail=settings.openai_api_key.startswith(REJECTED))
         made.append(t)
         return t
 
     monkeypatch.setattr(pipeline_mod, "make_translator", fake_make)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "ant-test-key-0000")
     s = Settings.from_env()
-    s.translator, s.openai_api_key, s.deepgram_api_key, s.vi_asr = "openai", "old-key-aaaa1111", "dg", "deepgram"
+    s.translator, s.claude_model, s.openai_model = "claude", "claude-sonnet-5-5", "gpt-6-luna"
+    s.openai_api_key, s.deepgram_api_key, s.vi_asr, s.vi_asr_api_key = "old-key-aaaa1111", "dg", "deepgram", ""
+    s.translator_vi_en, s.model_vi_en = vi_en
     s.transcripts_dir = tmp  # never write test sessions next to real meeting transcripts
     return pipeline_mod.Pipeline(s, Hub(), source=BrowserSource())
 
 
-def test_switch_model_keeps_context_and_cost(monkeypatch, tmp_path):
+def test_vietnamese_speakers_use_their_own_gpt_translator(monkeypatch, tmp_path):
+    made = []
+    p = _pipeline(monkeypatch, made, tmp_path, vi_en=("openai", "gpt-6.2-astra"))
+    assert p._tr("en-vi").model == "claude-sonnet-5-5" and p._tr("vi-en").model == "gpt-6.2-astra"
+    cfg = p.ai_config()["translation"]
+    assert cfg == {"en-vi": {"provider": "claude", "model": "claude-sonnet-5-5"},
+                   "vi-en": {"provider": "openai", "model": "gpt-6.2-astra"}}
+    p._tr("en-vi").usage.cost_usd, p._tr("vi-en").usage.cost_usd = 0.4, 0.1
+    assert abs(p.status()["cost_usd"]["translation"] - 0.5) < 1e-3
+    usage = p.api_usage()
+    assert abs(usage["anthropic"]["spent_usd"] - 0.4) < 1e-9 and abs(usage["openai"]["spent_usd"] - 0.1) < 1e-9
+
+
+def test_switch_one_direction_keeps_context_and_cost(monkeypatch, tmp_path):
     made = []
     p = _pipeline(monkeypatch, made, tmp_path)
-    first = p.translator
-    first.usage.cost_usd = 0.5
-    first._histories["en-vi"].append(("a", "b"))
-    out = asyncio.run(p.apply_ai_config("openai", "gpt-6.1-terra", None))
-    assert p.translator is not first and p.translator.model == "gpt-6.1-terra"
-    assert p.translator.usage is first.usage and p.translator._histories["en-vi"] == [("a", "b")]
-    assert out["test"]["sample"] and p.settings.openai_model == "gpt-6.1-terra"
-    p.translator.usage.cost_usd = 0.8
-    assert abs(p.api_usage()["openai"]["spent_usd"] - 0.8) < 1e-9
+    en_vi, vi_en = p._tr("en-vi"), p._tr("vi-en")
+    vi_en.usage.cost_usd = 0.5
+    vi_en._histories["vi-en"].append(("a", "b"))
+    out = asyncio.run(p.apply_translation({"vi-en": {"provider": "openai", "model": "gpt-6.1-terra"}}))
+    assert p._tr("en-vi") is en_vi  # untouched direction stays as it was
+    assert p._tr("vi-en").model == "gpt-6.1-terra" and list(p._tr("vi-en")._histories["vi-en"]) == [("a", "b")]
+    assert out["test"]["vi-en"]["sample"] and "en-vi" not in out["test"]
+    assert p.settings.translator_vi_en == "openai" and p.settings.model_vi_en == "gpt-6.1-terra"
+    p._tr("vi-en").usage.cost_usd = 0.2
+    assert abs(p.api_usage()["openai"]["spent_usd"] - 0.7) < 1e-9  # the replaced translator still counts
 
 
 def test_bad_key_changes_nothing(monkeypatch, tmp_path):
     made = []
     p = _pipeline(monkeypatch, made, tmp_path)
-    before = p.translator
+    before = (p._tr("en-vi"), p._tr("vi-en"))
     with pytest.raises(ValueError, match="nothing was changed"):
-        asyncio.run(p.apply_ai_config(None, None, {"openai": REJECTED + "-1"}))
-    assert p.translator is before and p.settings.openai_api_key == "old-key-aaaa1111"
+        asyncio.run(p.apply_translation(None, {"openai": REJECTED + "-1"}))
+    assert (p._tr("en-vi"), p._tr("vi-en")) == before and p.settings.openai_api_key == "old-key-aaaa1111"
 
 
-def test_switch_provider_splits_cost_per_key(monkeypatch, tmp_path):
+def test_keys_are_never_sent_back_whole(monkeypatch, tmp_path):
     made = []
     p = _pipeline(monkeypatch, made, tmp_path)
-    p.translator.usage.cost_usd = 0.3
-    asyncio.run(p.apply_ai_config("gemini", "gemini-3.1-flash-lite", {"gemini": "gem-key-99998888"}))
-    p.translator.usage.cost_usd = 0.5
-    usage = p.api_usage()
-    assert abs(usage["openai"]["spent_usd"] - 0.3) < 1e-9 and abs(usage["gemini"]["spent_usd"] - 0.2) < 1e-9
+    asyncio.run(p.apply_translation({"en-vi": {"provider": "gemini", "model": "gemini-3.6-flash"}},
+                                    {"gemini": "gem-key-99998888"}))
     cfg = p.ai_config()
-    assert cfg["translator"] == "gemini" and cfg["keys"]["gemini"] == "…8888"
-    assert "gem-key" not in json.dumps(cfg)  # keys are never sent back whole
+    assert cfg["translation"]["en-vi"] == {"provider": "gemini", "model": "gemini-3.6-flash"}
+    assert cfg["keys"]["gemini"] == "…8888" and "gem-key" not in json.dumps(cfg)
+
+
+class FakeChunked:
+    provider = "openai"
+
+    def __init__(self, api_key, *, model, **kw):
+        self.api_key, self.model, self.state, self.paused = api_key, model, "connected", False
+        self.audio_seconds, self.dropped_chunks = 0.0, 0
+
+    async def run(self):
+        await asyncio.sleep(0)
+
+    async def pause(self):
+        self.paused = True
+
+    async def resume(self):
+        self.paused = False
+
+    async def stop(self):
+        pass
+
+
+def test_speech_switches_vietnamese_engine_both_ways(monkeypatch, tmp_path):
+    made = []
+    p = _pipeline(monkeypatch, made, tmp_path)
+    monkeypatch.setattr(pipeline_mod, "ChunkedTranscriber", FakeChunked)
+
+    async def ok_key(key):
+        pass
+
+    async def calls(*a, **k):
+        pass
+
+    monkeypatch.setattr(pipeline_mod, "check_openai_key", ok_key)
+    deepgram = p._asrs["en"]
+    monkeypatch.setattr(deepgram, "set_language", calls)
+    monkeypatch.setattr(deepgram, "pause", calls)
+
+    async def run():
+        p._tasks = []
+        assert p.ai_config()["speech"]["vi_engine"] == "deepgram"
+        cfg = await p.apply_speech(None, "openai", "gpt-transcribe", {"openai_asr": "sk-asr-key-1234"})
+        assert cfg["speech"]["vi_engine"] == "openai" and cfg["keys"]["openai_asr"] == "…1234"
+        assert isinstance(p._asrs["vi"], FakeChunked) and p._asrs["vi"].api_key == "sk-asr-key-1234"
+        assert p.settings.openai_api_key == "old-key-aaaa1111"  # the translation key is a separate setting
+        cfg = await p.apply_speech(None, "deepgram", "nova-3", None)
+        assert cfg["speech"]["vi_engine"] == "deepgram" and p._asrs["vi"] is deepgram
+        for t in p._tasks:
+            await t
+
+    asyncio.run(run())
+
+
+def test_web_endpoints_for_both_parts(tmp_path):
+    class P(FakePipeline):
+        def ai_config(self):
+            return {"demo": False}
+
+        async def apply_translation(self, choice, keys):
+            self.got = (choice, keys)
+            return {"translation": choice}
+
+        async def apply_speech(self, en_model, vi_engine, vi_model, keys):
+            self.speech = (en_model, vi_engine, vi_model, keys)
+            return {"speech": vi_engine}
+
+    holder = {}
+
+    def factory(hub):
+        holder["p"] = P(hub, tmp_path)
+        return holder["p"]
+
+    c = TestClient(create_app(factory, 8000, control_pin=PIN, allowed_origins=[], public_url="", reader_code=""))
+    h = {"X-Control-Pin": PIN}
+    with c:
+        assert c.post("/api/ai-config/translation", json={}).status_code == 401
+        r = c.post("/api/ai-config/translation", headers=h,
+                   json={"vi-en": {"provider": "openai", "model": "gpt-6.2-astra"}, "keys": {"anthropic": "x"}})
+        assert r.status_code == 200
+        assert holder["p"].got == ({"vi-en": {"provider": "openai", "model": "gpt-6.2-astra"}}, {"anthropic": "x"})
+        assert c.post("/api/ai-config/translation", headers=h,
+                      json={"en-vi": {"provider": "openai", "model": "bad name; rm"}}).status_code == 422
+        r = c.post("/api/ai-config/speech", headers=h, json={"vi_engine": "openai", "keys": {"openai_asr": "k"}})
+        assert r.status_code == 200 and holder["p"].speech == ("", "openai", "", {"openai_asr": "k"})

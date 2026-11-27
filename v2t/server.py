@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from pydantic import BaseModel, Field
 
 from .brief import DATE_RE, available_dates, build_brief, load_day
-from .config import ENV_FILE, MODES, ROOT, update_env_file
+from .config import ENV_FILE, MODEL_ATTR, MODES, ROOT, provider_model, update_env_file
 from .credits import PROVIDERS, CreditTracker
 from .hub import Hub
 from .pipeline import Pipeline
@@ -48,11 +48,29 @@ def lan_ip() -> str:
         s.close()
 
 
-class AiConfigIn(BaseModel):
-    translator: Literal["openai", "claude", "gemini"] | None = None
-    model: str | None = Field(default=None, max_length=80, pattern=r"^[A-Za-z0-9._:\-/]*$")
-    keys: dict[Literal["deepgram", "openai", "anthropic", "gemini"], str] | None = None
+MODEL_NAME = r"^[A-Za-z0-9._:\-/]*$"
+
+
+class DirectionIn(BaseModel):
+    provider: Literal["openai", "claude", "gemini"]
+    model: str = Field(default="", max_length=80, pattern=MODEL_NAME)
+
+
+class TranslationIn(BaseModel):
+    """Translation: provider + model per direction, and the translation API keys."""
+    en_vi: DirectionIn | None = Field(default=None, alias="en-vi")
+    vi_en: DirectionIn | None = Field(default=None, alias="vi-en")
+    keys: dict[Literal["openai", "anthropic", "gemini"], str] | None = None
     save: bool = False  # also write to .env, so the next start uses it
+
+
+class SpeechIn(BaseModel):
+    """Speech recognition: Deepgram for English speakers; OpenAI transcribe or Deepgram for Vietnamese ones."""
+    en_model: str = Field(default="", max_length=80, pattern=MODEL_NAME)
+    vi_engine: Literal["openai", "deepgram"] | None = None
+    vi_model: str = Field(default="", max_length=80, pattern=MODEL_NAME)
+    keys: dict[Literal["deepgram", "openai_asr"], str] | None = None
+    save: bool = False
 
 
 class CreditIn(BaseModel):
@@ -275,23 +293,42 @@ def create_app(pipeline_factory, port: int, control_pin: str | None = None,
         require_control(request)
         return {**state["pipeline"].ai_config(), "can_save": ENV_FILE.exists()}
 
-    @app.post("/api/ai-config")
-    async def set_ai_config(body: AiConfigIn, request: Request) -> dict:
-        """Change translator, model or API keys while running. Keys are never sent back, only their last 4 characters."""
+    # Keys are never sent back to the page, only their last 4 characters.
+
+    @app.post("/api/ai-config/translation")
+    async def set_translation(body: TranslationIn, request: Request) -> dict:
         require_control(request)
         pipeline = state["pipeline"]
+        choice = {m: d.model_dump() for m, d in (("en-vi", body.en_vi), ("vi-en", body.vi_en)) if d}
         try:
-            result = await pipeline.apply_ai_config(body.translator, body.model, body.keys)
+            result = await pipeline.apply_translation(choice, body.keys)
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
         saved = False
         if body.save:
             s = pipeline.settings
-            updates = {"TRANSLATOR": s.translator, "OPENAI_MODEL": s.openai_model, "CLAUDE_MODEL": s.claude_model,
-                       "GEMINI_MODEL": s.gemini_model}
-            names = {"deepgram": "DEEPGRAM_API_KEY", "openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY",
-                     "gemini": "GEMINI_API_KEY"}
-            updates |= {names[k]: v.strip() for k, v in (body.keys or {}).items() if k in names and v.strip()}
+            updates = {"TRANSLATOR": s.translator, MODEL_ATTR[s.translator].upper(): provider_model(s, s.translator),
+                       "TRANSLATOR_VI_EN": s.translator_vi_en, "MODEL_VI_EN": s.model_vi_en}
+            names = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY"}
+            updates |= {names[k]: v.strip() for k, v in (body.keys or {}).items() if v.strip()}
+            saved = update_env_file(updates)
+        return {**result, "saved": saved, "can_save": ENV_FILE.exists()}
+
+    @app.post("/api/ai-config/speech")
+    async def set_speech(body: SpeechIn, request: Request) -> dict:
+        require_control(request)
+        pipeline = state["pipeline"]
+        try:
+            result = await pipeline.apply_speech(body.en_model, body.vi_engine, body.vi_model, body.keys)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        saved = False
+        if body.save:
+            s = pipeline.settings
+            updates = {"DEEPGRAM_MODEL": s.deepgram_model, "VI_ASR": s.vi_asr, "VI_ASR_MODEL": s.vi_asr_model,
+                       "DEEPGRAM_MODEL_VI": s.deepgram_model_vi}
+            names = {"deepgram": "DEEPGRAM_API_KEY", "openai_asr": "VI_ASR_OPENAI_API_KEY"}
+            updates |= {names[k]: v.strip() for k, v in (body.keys or {}).items() if v.strip()}
             saved = update_env_file(updates)
         return {**result, "saved": saved, "can_save": ENV_FILE.exists()}
 

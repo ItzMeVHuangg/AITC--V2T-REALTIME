@@ -29,6 +29,8 @@ services:
         sync: false
       - key: OPENAI_API_KEY
         sync: false
+      - key: ANTHROPIC_API_KEY    # optional: Claude for EN → VI
+        sync: false
       - key: TRANSLATOR
         value: openai
       - key: OPENAI_MODEL
@@ -36,6 +38,8 @@ services:
       - key: OPENAI_REASONING_EFFORT
         value: none
       - key: VI_ASR
+        value: openai
+      - key: TRANSLATOR_VI_EN     # Vietnamese speakers: translated by OpenAI GPT
         value: openai
       - key: MEETING_TOPIC
         value: Neurosurgery and neurology medical meeting (brain, spine, epilepsy, stroke) for Vietnamese doctors
