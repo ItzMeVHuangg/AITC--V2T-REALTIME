@@ -1,0 +1,202 @@
+=====================================================================
+  V2T MedConf - PHIÊN DỊCH Y KHOA ANH <-> VIỆT THỜI GIAN THỰC BẰNG AI
+  HƯỚNG DẪN SỬ DỤNG DÀNH CHO BAN GIÁM KHẢO
+=====================================================================
+
+Hệ thống chạy hoàn toàn trên web, không cần cài đặt gì.
+Chỉ cần máy tính có micro (laptop là đủ) và trình duyệt Chrome hoặc Edge.
+
+
+---------------------------------------------------------------------
+1. ĐỊA CHỈ TRUY CẬP VÀ MẬT KHẨU
+---------------------------------------------------------------------
+
+  Màn hình dịch (cho bác sĩ / máy chiếu):
+      https://v2t-realtime.onrender.com/
+
+  Trang điều khiển (cho người điều phối):
+      https://v2t-realtime.onrender.com/control
+
+  Biên bản các buổi họp:
+      https://v2t-realtime.onrender.com/brief
+
+  MÃ PIN TRANG ĐIỀU KHIỂN:   123456
+
+  (Mã PIN cũng được in ngay dưới nút "Mở khóa" trên trang điều khiển
+   và ở cuối màn hình dịch, để giám khảo không cần nhớ.)
+
+  LƯU Ý QUAN TRỌNG - LẦN MỞ ĐẦU TIÊN CHẬM KHOẢNG 1 PHÚT:
+  Máy chủ dùng gói miễn phí của Render, tự "ngủ" sau 15 phút không có
+  người truy cập. Lần mở đầu tiên trang có thể trắng hoặc báo "Đang kết
+  nối..." khoảng 30-60 giây. Xin vui lòng chờ hoặc tải lại trang (F5).
+  Sau đó hệ thống chạy bình thường.
+
+
+---------------------------------------------------------------------
+2. THỬ NHANH TRONG 3 PHÚT
+---------------------------------------------------------------------
+
+  Bước 1. Mở https://v2t-realtime.onrender.com/control trên laptop.
+
+  Bước 2. Nhập mã PIN 123456, bấm "Mở khóa".
+
+  Bước 3. Ở thẻ "Trực tiếp", phần "Ngôn ngữ": để
+          Ngôn ngữ gốc = Tiếng Anh, Ngôn ngữ dịch = Tiếng Việt.
+
+  Bước 4. Bấm "Bật micro". Trình duyệt hỏi quyền dùng micro: chọn
+          "Cho phép" (Allow).
+
+  Bước 5. Mở màn hình dịch ở tab khác (nút "Màn hình dịch" góc trên
+          bên phải), hoặc dùng điện thoại quét mã QR ở mục
+          "Chia sẻ cho bác sĩ".
+
+  Bước 6. Nói một câu tiếng Anh có thuật ngữ y khoa, ví dụ:
+            "The patient presented with drug-resistant temporal lobe
+             epilepsy, and we performed stereo-EEG before surgery."
+          Hoặc mở một video bài giảng y khoa tiếng Anh (YouTube) cạnh
+          micro. Bản dịch tiếng Việt hiện trên màn hình dịch sau
+          khoảng 1-3 giây, kèm lời gốc tiếng Anh bên dưới mỗi đoạn.
+
+  Bước 7. Thử chiều ngược lại: bấm phím Space (khi đang ở trang điều
+          khiển) để đảo chiều thành Tiếng Việt -> Tiếng Anh, rồi nói
+          tiếng Việt. Giao diện màn hình dịch tự chuyển sang tiếng Anh.
+
+  Bước 8. Thử xong, bấm "Tắt micro" để dừng (xem mục 6).
+
+
+---------------------------------------------------------------------
+3. MÀN HÌNH DỊCH (bác sĩ xem trên điện thoại hoặc máy chiếu)
+---------------------------------------------------------------------
+
+  - Bản dịch hiện theo thời gian thực. Dòng cuối là câu diễn giả đang
+    nói dở; nó được thay bằng bản dịch hoàn chỉnh khi nói hết câu.
+  - Nút A- / A+ : thu nhỏ / phóng to chữ.
+  - Nút đổi nền sáng / tối ở góc trên.
+  - Nút "↓ Mới nhất": quay về câu mới nhất nếu đã cuộn lên đọc lại.
+  - Nút "Điều khiển" (góc trên trái): mở trang điều khiển.
+  - "Biên bản các buổi họp ->" ở cuối trang: đọc lại biên bản.
+  - Không cần mã PIN để xem; nhiều điện thoại xem cùng lúc được.
+
+
+---------------------------------------------------------------------
+4. TRANG ĐIỀU KHIỂN - CÁC THẺ CHỨC NĂNG
+---------------------------------------------------------------------
+
+  4.1. Thẻ "Trực tiếp"
+       - Ngôn ngữ: chọn diễn giả nói tiếng gì và màn hình hiện tiếng
+         gì. Phím Space đảo chiều nhanh khi đổi diễn giả.
+       - Micro từ trình duyệt này: chọn micro, Bật / Tắt micro.
+         Có tùy chọn "Lọc ồn của trình duyệt" cho phòng ồn.
+         Âm thanh chỉ được gửi lên để nhận dạng và dịch, không lưu
+         file ghi âm.
+       - Màn hình bác sĩ:
+           + Tạm dừng: ngừng dịch tạm thời.
+           + Lời gốc dưới bản dịch: bật / tắt hiện song ngữ.
+           + Bố cục: "Đoạn văn" liền mạch hoặc "Từng dòng".
+           + Xóa màn hình: xóa chữ trên mọi màn hình khi sang phiên
+             mới (bản ghi vẫn được lưu).
+       - Số liệu theo thời gian thực: độ trễ nói -> hiện, trạng thái
+         nhận dạng giọng nói, số câu thiếu thuật ngữ, chi phí phiên
+         ước tính (VND và USD), số phút âm thanh.
+       - Chia sẻ cho bác sĩ: mã QR và link màn hình dịch.
+
+  4.2. Thẻ "Thuật ngữ" (nạp thuật ngữ riêng cho từng hội nghị)
+       - Chọn nguồn:
+           + "Đoạn mô tả": dán mô tả hội nghị / tóm tắt bài báo cáo.
+           + "Ảnh chương trình": tải lên tối đa 4 ảnh chương trình,
+             poster, slide (trên điện thoại có thể chụp trực tiếp).
+           + "Nhập tay": mỗi dòng "tiếng Anh = tiếng Việt".
+       - Bấm "AI lấy thuật ngữ". AI gợi ý danh sách Anh - Việt và tên
+         riêng (diễn giả, bệnh viện, thiết bị, thuốc).
+       - Ở bảng "Kiểm tra trước khi thêm": bỏ chọn dòng sai, sửa bản
+         tiếng Việt, rồi bấm "Thêm vào bảng & áp dụng". Thuật ngữ được
+         dùng ngay cho cả nhận dạng giọng nói và bản dịch.
+       - "Bảng thuật ngữ hiện tại": xem toàn bộ, "Tải CSV" để tải về.
+
+       Ví dụ để thử - dán vào "Đoạn mô tả":
+         "Hội thảo phẫu thuật động kinh: SEEG, laser interstitial
+          thermal therapy (LITT), responsive neurostimulation (RNS),
+          hippocampal sclerosis, focal cortical dysplasia."
+
+  4.3. Thẻ "Biên bản"
+       - Chọn Ngày, giờ Từ / Đến (để bỏ phần chạy thử), tick
+         "Tóm tắt bằng AI", bấm "Tạo biên bản". Mất khoảng 1-2 phút.
+       - Biên bản gồm: tóm tắt tổng quan, ý chính, tóm tắt từng phần
+         có link tới toàn văn, và toàn văn song ngữ có ô tìm kiếm.
+       - Mở / Sao chép link / Tải file (một file HTML gửi được qua
+         Zalo hoặc email). Bác sĩ đọc tại địa chỉ /brief.
+       - "Tải transcript phiên này": toàn văn song ngữ của phiên đang
+         chạy.
+       Lưu ý: chỉ tạo được biên bản cho ngày đã có nội dung được dịch.
+       Hãy bật micro và nói thử vài câu trước (mục 2), rồi tạo biên
+       bản cho ngày hôm nay.
+
+  4.4. Thẻ "Cài đặt AI"
+       - Xem công cụ đang dùng cho từng bước:
+           1 · Nhận dạng giọng nói (Deepgram cho tiếng Anh, OpenAI
+               cho tiếng Việt).
+           2 · Dịch thuật (mỗi chiều chọn riêng OpenAI / Claude /
+               Gemini và model).
+       - Có thể đổi ngay khi đang chạy; hệ thống kiểm tra key và dịch
+         thử một câu trước, nếu lỗi thì giữ cấu hình cũ.
+       - API key chỉ hiện 4 ký tự cuối, không lộ key.
+       Xin giám khảo chỉ xem, không đổi nhà cung cấp hoặc nhập key
+       khác, để hệ thống giữ cấu hình đã kiểm thử.
+
+
+---------------------------------------------------------------------
+5. YÊU CẦU THIẾT BỊ
+---------------------------------------------------------------------
+
+  - Trình duyệt: Chrome hoặc Edge bản mới (Safari trên iPhone dùng
+    được cho màn hình dịch).
+  - Micro: micro laptop là đủ để thử; hội nghị thật dùng micro nối
+    từ bàn trộn âm thanh của hội trường.
+  - Mạng: Wi-Fi hoặc 4G bất kỳ, không cần chung mạng.
+
+
+---------------------------------------------------------------------
+6. LƯU Ý KHI THỬ
+---------------------------------------------------------------------
+
+  - Tất cả giám khảo dùng chung MỘT máy chủ và MỘT màn hình dịch.
+    Mỗi lúc chỉ một trình duyệt gửi được âm thanh: nếu hai người cùng
+    bấm "Bật micro", trình duyệt bật sau sẽ thay thế trình duyệt bật
+    trước.
+  - Mỗi phút micro bật đều tốn chi phí AI thật (khoảng vài trăm đồng
+    mỗi phút, xem ô "Chi phí phiên" ở thẻ Trực tiếp). Xin bấm
+    "Tắt micro" khi thử xong.
+  - Gõ sai mã PIN 10 lần trong 10 phút sẽ bị khóa 10 phút.
+  - Máy chủ miễn phí xóa dữ liệu (thuật ngữ mới thêm, transcript,
+    biên bản) mỗi lần khởi động lại. Dữ liệu thử của giám khảo có thể
+    không còn sau vài giờ.
+  - Bản dịch do AI tạo, có thể có sai sót; vì vậy màn hình luôn hiện
+    lời gốc bên dưới để bác sĩ đối chiếu.
+
+
+---------------------------------------------------------------------
+7. XỬ LÝ SỰ CỐ
+---------------------------------------------------------------------
+
+  Trang trắng hoặc "Đang kết nối..." lâu
+      -> Máy chủ đang thức dậy. Chờ 1 phút rồi tải lại trang (F5).
+
+  Báo "Mã PIN không đúng"
+      -> Nhập lại 123456 (không có khoảng trắng).
+
+  Bấm "Bật micro" nhưng không có chữ
+      -> Kiểm tra đã cho phép micro (biểu tượng ổ khóa / micro trên
+         thanh địa chỉ). Kiểm tra đã chọn đúng micro trong danh sách.
+         Kiểm tra màn hình dịch không ở trạng thái "Tạm dừng".
+
+  Báo "Sai quá nhiều lần. Thử lại sau 10 phút."
+      -> Chờ 10 phút rồi nhập lại.
+
+  Micro đang bật bỗng tắt
+      -> Một người khác vừa bật micro ở trình duyệt khác (mục 6).
+
+
+---------------------------------------------------------------------
+Video demo đầy đủ chức năng và ảnh chụp màn hình có trong thư mục
+minh chứng: 06_Demo_san_pham.
+=====================================================================

@@ -19,6 +19,8 @@ services:
         value: 3.12.8
       - key: CONTROL_PIN          # PIN for the control page: at least 6 digits, never share it in the video
         sync: false
+      - key: SHOW_CONTROL_PIN     # 1 = print the PIN on the PIN screen and the display page, for judges during the
+        value: "1"                #     review. Set to 0 (or delete) after the review, before any real meeting.
       - key: ALLOWED_ORIGINS      # the Vercel address, e.g. https://v2t-realtime.vercel.app
         sync: false
       - key: PUBLIC_URL           # address in the QR code for doctors, e.g. https://v2t-realtime.vercel.app/
