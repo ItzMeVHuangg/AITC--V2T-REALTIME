@@ -1,0 +1,2 @@
+# False positive: a made-up key in a test (fixed in the next commit; gitleaks scans the whole history)
+fe390eb42c289e679549cd6aca90c4f71ac21c01:tests/test_brief_and_live_config.py:generic-api-key:210

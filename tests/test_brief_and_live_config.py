@@ -19,6 +19,7 @@ from v2t.server import create_app
 from v2t.translator import TranslationResult, Usage
 
 PIN = "135790"
+REJECTED = "rejected"  # a test key the fake provider refuses
 
 
 def _write_session(d: Path, name: str, rows: list[tuple[str, str, str, str]], model: str = "gpt-6-luna") -> None:
@@ -207,7 +208,7 @@ def _pipeline(monkeypatch, made, tmp):
     def fake_make(settings, terms):
         t = FakeTranslator(settings.translator, {"openai": settings.openai_model, "gemini": settings.gemini_model}
                            .get(settings.translator, settings.claude_model),
-                           fail=settings.openai_api_key == "bad-key-123456")
+                           fail=settings.openai_api_key.startswith(REJECTED))
         made.append(t)
         return t
 
@@ -237,7 +238,7 @@ def test_bad_key_changes_nothing(monkeypatch, tmp_path):
     p = _pipeline(monkeypatch, made, tmp_path)
     before = p.translator
     with pytest.raises(ValueError, match="nothing was changed"):
-        asyncio.run(p.apply_ai_config(None, None, {"openai": "bad-key-123456"}))
+        asyncio.run(p.apply_ai_config(None, None, {"openai": REJECTED + "-1"}))
     assert p.translator is before and p.settings.openai_api_key == "old-key-aaaa1111"
 
 
