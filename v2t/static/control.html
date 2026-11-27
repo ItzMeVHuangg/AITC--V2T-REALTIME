@@ -270,6 +270,8 @@
                     border: 1px solid var(--line); background: var(--panel-2); margin-bottom: 12px; }
   .gate-box input:focus { outline: 2px solid var(--accent); }
   .gate-box .btn { width: 100%; padding: 13px; }
+  .pin-hint { margin: 6px 0 0 !important; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--accent) !important; font-weight: 600; }
+  .pin-hint b { letter-spacing: .12em; font-weight: 800; }
   .gate-box .back { display: inline-block; margin-top: 14px; font-size: .85rem; color: var(--muted); text-decoration: none; }
   .gate-box .back:hover { color: var(--accent); }
   #gateErr { color: var(--bad); min-height: 1.3em; font-size: .88rem; margin-top: 10px; }
@@ -284,6 +286,7 @@
     <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" aria-label="Mã PIN" autofocus>
     <button class="btn primary" type="submit">Mở khóa</button>
     <div id="gateErr"></div>
+    <p id="pinHint" class="pin-hint" hidden></p>
     <a class="back" href="./">← Quay lại màn hình dịch</a>
   </form>
 </div>
@@ -599,6 +602,14 @@
     else $("gateErr").textContent = !r ? "Không kết nối được máy chủ." : r.status === 429 ? "Sai quá nhiều lần. Thử lại sau 10 phút." : "Mã PIN không đúng.";
   };
   $("logout").onclick = () => { session.set("v2t.pin", ""); pin = ""; stopMic(); location.reload(); };
+
+  // Prototype review: the server may publish the PIN (SHOW_CONTROL_PIN=1); show it on the PIN screen.
+  fetch(API + "/api/public-info").then((r) => r.json()).then((d) => {
+    if (!d.control_pin) return;
+    const h = $("pinHint"); h.hidden = false;
+    h.textContent = "Bản thử nghiệm cho người chấm và bác sĩ · mã PIN: ";
+    const b = document.createElement("b"); b.textContent = d.control_pin; h.append(b);
+  }).catch(() => {});
 
   async function boot() {
     let r;

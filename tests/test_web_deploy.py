@@ -144,3 +144,13 @@ def test_local_mode_still_refuses_remote_microphone(tmp_path):
             with c.websocket_connect("/ws/audio", headers={"Origin": "https://evil.example"}) as ws:
                 ws.receive_text()
         assert e.value.code == 4403
+
+
+def test_pin_is_public_only_when_asked(tmp_path, monkeypatch):
+    c, _ = _client(tmp_path)
+    with c:
+        assert c.get("/api/public-info").json() == {"control_pin": ""}
+    monkeypatch.setenv("SHOW_CONTROL_PIN", "1")
+    c, _ = _client(tmp_path)
+    with c:
+        assert c.get("/api/public-info").json() == {"control_pin": PIN}

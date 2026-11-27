@@ -160,6 +160,9 @@ def create_app(pipeline_factory, port: int, control_pin: str | None = None,
     public_url = (os.getenv("PUBLIC_URL", "") if public_url is None else public_url).strip()
     # Meeting records may hold case discussions: when READER_CODE is set, readers type it once (kept 30 days).
     reader_code = (os.getenv("READER_CODE", "") if reader_code is None else reader_code).strip()
+    # Prototype shown to judges and doctors: SHOW_CONTROL_PIN=1 prints the PIN under the pages so they can try
+    # the control page. Off by default; turn it off again after the review.
+    show_pin = os.getenv("SHOW_CONTROL_PIN", "").strip().lower() in ("1", "true", "yes")
     brief_job: dict = {"running": False, "date": "", "step": "", "done": 0, "total": 0, "error": "",
                        "cost_usd": 0.0, "finished_at": ""}
     hub = Hub()
@@ -434,6 +437,11 @@ def create_app(pipeline_factory, port: int, control_pin: str | None = None,
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
         return await credit_tracker().report()
+
+    @app.get("/api/public-info")
+    async def public_info() -> dict:
+        """What every visitor may see. control_pin only when SHOW_CONTROL_PIN is on (prototype review)."""
+        return {"control_pin": control_pin if show_pin else ""}
 
     @app.get("/api/display-url")
     async def get_display_url() -> dict:
