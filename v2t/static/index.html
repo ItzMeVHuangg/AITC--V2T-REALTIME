@@ -2,110 +2,263 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bản dịch trực tiếp</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<title>Bản dịch trực tiếp · V2T</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2314b8a6'/%3E%3Cpath d='M8 13v6M12 10v12M16 7v18M20 11v10M24 14v4' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="config.js"></script>
 <style>
   :root {
-    --bg: #0e1116; --panel: #161b22; --text: #f2f4f7; --muted: #8b949e; --faint: #5c6570;
-    --accent: #58a6ff; --ok: #3fb950; --warn: #d29922; --bad: #f85149; --border: #262c36;
-    --vi-size: 2.1rem;
+    --bg: #0b1220; --bg-2: #0f1829; --panel: rgba(255,255,255,.04); --panel-solid: #121c2f;
+    --text: #eef2f8; --muted: #93a1b8; --faint: #5d6b82; --line: rgba(255,255,255,.08);
+    --accent: #2dd4bf; --accent-ink: #042f2e; --accent-soft: rgba(45,212,191,.14);
+    --ok: #34d399; --warn: #fbbf24; --bad: #f87171; --star: #fbbf24;
+    --vi-size: 2.15rem; --radius: 14px;
+    --shadow: 0 10px 40px rgba(0,0,0,.35);
   }
   :root[data-theme="light"] {
-    --bg: #ffffff; --panel: #f4f6f8; --text: #111418; --muted: #57606a; --faint: #8c959f;
-    --accent: #0969da; --ok: #1a7f37; --warn: #9a6700; --bad: #cf222e; --border: #d8dee4;
+    --bg: #f7f9fc; --bg-2: #eef2f8; --panel: #ffffff; --panel-solid: #ffffff;
+    --text: #0f172a; --muted: #52607a; --faint: #8a97ad; --line: #e3e8f0;
+    --accent: #0d9488; --accent-ink: #ffffff; --accent-soft: rgba(13,148,136,.10);
+    --ok: #059669; --warn: #b45309; --bad: #dc2626; --star: #f59e0b;
+    --shadow: 0 10px 40px rgba(15,23,42,.12);
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
   body {
-    background: var(--bg); color: var(--text);
-    font-family: "Segoe UI", system-ui, -apple-system, "Noto Sans", Roboto, Arial, sans-serif;
-    display: flex; flex-direction: column;
+    background: radial-gradient(1200px 500px at 50% -200px, var(--bg-2), var(--bg)) fixed;
+    color: var(--text); display: flex; flex-direction: column;
+    font-family: "Be Vietnam Pro", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
   }
+  button { font: inherit; color: inherit; }
+
+  /* ---------- top bar ---------- */
   header {
-    display: flex; align-items: center; gap: 12px; padding: 8px 16px;
-    border-bottom: 1px solid var(--border); background: var(--panel); font-size: 0.95rem;
+    display: flex; align-items: center; gap: 14px; padding: 10px clamp(12px, 3vw, 28px);
+    border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 82%, transparent);
+    backdrop-filter: blur(10px); position: relative; z-index: 2;
   }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--faint); flex: none; }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .logo { width: 34px; height: 34px; border-radius: 10px; background: var(--accent); display: grid; place-items: center; flex: none; }
+  .logo svg { width: 20px; height: 20px; }
+  .titles { min-width: 0; }
+  .titles strong { display: block; font-size: 1rem; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
+  .titles small { display: block; font-size: .75rem; color: var(--muted); white-space: nowrap; }
+  .chip { font-size: .78rem; font-weight: 700; letter-spacing: .06em; padding: 5px 10px; border-radius: 999px;
+          background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+  .badge { display: none; font-size: .72rem; font-weight: 700; letter-spacing: .08em; padding: 4px 9px; border-radius: 999px;
+           background: rgba(251,191,36,.15); color: var(--warn); }
+  .status { display: inline-flex; align-items: center; gap: 8px; font-size: .85rem; color: var(--muted); white-space: nowrap; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); flex: none; position: relative; }
   .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); }
-  #state { color: var(--muted); }
-  .badge { display: none; font-size: 0.75rem; font-weight: 700; letter-spacing: .05em; padding: 2px 8px;
-           border-radius: 4px; border: 1px solid var(--warn); color: var(--warn); }
-  .dir { font-size: 0.8rem; font-weight: 700; letter-spacing: .04em; padding: 2px 8px; border-radius: 4px;
-         border: 1px solid var(--accent); color: var(--accent); white-space: nowrap; }
-  header .spacer { flex: 1; }
-  header button {
-    background: transparent; color: var(--text); border: 1px solid var(--border);
-    border-radius: 6px; padding: 4px 10px; font-size: 0.95rem; cursor: pointer;
-  }
-  main { flex: 1; overflow-y: auto; padding: 16px; scroll-behavior: smooth; }
-  .wrap { max-width: 1200px; margin: 0 auto; }
-  .seg { padding: 14px 0; border-bottom: 1px solid var(--border); }
-  .seg .vi { font-size: var(--vi-size); line-height: 1.35; font-weight: 500; }
-  .seg .en { font-size: calc(var(--vi-size) * 0.48); color: var(--muted); margin-top: 6px; line-height: 1.4; }
+  .dot.ok::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--ok);
+                   opacity: 0; animation: ping 2s ease-out infinite; }
+  @keyframes ping { 0% { transform: scale(.6); opacity: .7; } 100% { transform: scale(1.6); opacity: 0; } }
+  .spacer { flex: 1; }
+  .tools { display: flex; gap: 6px; align-items: center; }
+  .icon-btn { height: 36px; min-width: 36px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line);
+              background: var(--panel); cursor: pointer; font-size: .9rem; font-weight: 600; display: inline-flex;
+              align-items: center; justify-content: center; gap: 6px; transition: background .15s, border-color .15s; }
+  .icon-btn:hover { border-color: var(--accent); }
+  .icon-btn svg { width: 17px; height: 17px; }
+  .rate-btn { background: var(--accent); color: var(--accent-ink); border-color: transparent; padding: 0 14px; }
+  .rate-btn:hover { filter: brightness(1.08); }
+
+  /* ---------- transcript ---------- */
+  main { flex: 1; overflow-y: auto; padding: clamp(14px, 3vw, 36px) clamp(14px, 4vw, 48px) 24px; scroll-behavior: smooth; }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  .seg { padding: 16px 0; border-bottom: 1px solid var(--line); }
+  .seg .vi { font-size: var(--vi-size); line-height: 1.38; font-weight: 500; letter-spacing: -.005em; }
+  .seg .en { font-size: calc(var(--vi-size) * 0.47); color: var(--muted); margin-top: 8px; line-height: 1.45; }
   .pending::after { content: "▍"; color: var(--accent); animation: blink 1s steps(1) infinite; }
   /* Paragraph layout: phrases flow together like a transcript. */
-  .para { padding: 12px 0 16px 18px; margin: 10px 0; border-left: 4px solid var(--accent); }
-  .para .ptime { font-size: calc(var(--vi-size) * 0.62); font-weight: 700; color: var(--accent);
-                 margin-bottom: 6px; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
-  .para .vi { font-size: var(--vi-size); line-height: 1.45; font-weight: 500; }
-  .para .en { font-size: calc(var(--vi-size) * 0.48); color: var(--muted); margin-top: 8px; line-height: 1.45; }
+  .para { position: relative; padding: 6px 0 22px 22px; margin: 6px 0 14px; }
+  .para::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 18px; width: 3px; border-radius: 3px;
+                  background: linear-gradient(var(--accent), transparent); opacity: .7; }
+  .para .ptime { font-size: .8rem; font-weight: 600; color: var(--accent); margin-bottom: 8px;
+                 font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+  .para .vi { font-size: var(--vi-size); line-height: 1.5; font-weight: 500; letter-spacing: -.005em; }
+  .para .en { font-size: calc(var(--vi-size) * 0.47); color: var(--muted); margin-top: 10px; line-height: 1.5; }
   .para .s.fresh { animation: settle .6s ease-out; }
-  .para .vi > .s + .s, .para .en > .s + .s { margin-left: .28em; }  /* space between phrases */
-  .s.draft, .s.placeholder { color: var(--muted); }                  /* not final yet */
-  body.layout-paragraph #live .vi { display: none; }                  /* draft is shown inline instead */
-  .flag { color: var(--warn); font-size: 0.55em; vertical-align: super; cursor: help; }
-  .s.err-en { color: var(--muted); font-style: italic; }  /* not translated: English original shown */
+  .para .vi > .s + .s, .para .en > .s + .s { margin-left: .28em; }
+  .s.draft, .s.placeholder { color: var(--muted); }
+  body.layout-paragraph #live .vi { display: none; }
+  .flag { color: var(--warn); font-size: 0.5em; vertical-align: super; cursor: help; margin-left: 2px; }
+  .s.err-en { color: var(--muted); font-style: italic; }
   body.hide-en .para .en { display: none; }
-  .seg .note { font-size: 0.85rem; margin-top: 6px; color: var(--warn); }
+  .seg .note { font-size: .85rem; margin-top: 6px; color: var(--warn); }
   .seg .note.err { color: var(--bad); }
-  .seg.old .vi { color: var(--muted); }
-  /* The phrase still being spoken: provisional Vietnamese (draft) + English as heard so far. */
-  #live { padding: 14px 0 28px; min-height: 3em; }
-  #live .vi { font-size: var(--vi-size); line-height: 1.35; color: var(--muted); font-style: italic; }
+  #live { padding: 6px 0 28px 22px; min-height: 3em; }
+  #live .vi { font-size: var(--vi-size); line-height: 1.38; color: var(--muted); font-style: italic; }
   #live .vi:not(:empty)::after { content: " …"; color: var(--faint); }
-  #live .en { font-size: calc(var(--vi-size) * 0.48); color: var(--faint); font-style: italic; margin-top: 6px; line-height: 1.4; }
+  #live .en { font-size: calc(var(--vi-size) * 0.47); color: var(--faint); font-style: italic; margin-top: 6px; line-height: 1.45; }
   .seg.fresh { animation: settle .5s ease-out; }
-  /* SHOW_ENGLISH=false or switched off on the control page: Vietnamese only. */
   body.hide-en .seg .en, body.hide-en #live .en { display: none; }
-  @keyframes settle { from { opacity: .55; } to { opacity: 1; } }
-  #jump {
-    position: fixed; right: 16px; bottom: 56px; display: none;
-    background: var(--accent); color: #fff; border: 0; border-radius: 20px; padding: 8px 14px; cursor: pointer;
-  }
-  footer {
-    padding: 6px 16px; font-size: 0.8rem; color: var(--faint); border-top: 1px solid var(--border);
-    background: var(--panel); text-align: center;
-  }
-  #empty { color: var(--muted); text-align: center; margin-top: 20vh; font-size: 1.2rem; }
+  @keyframes settle { from { opacity: .5; } to { opacity: 1; } }
   @keyframes blink { 50% { opacity: 0; } }
-  @media (max-width: 600px) {
-    :root { --vi-size: 1.45rem; }
-    header { padding: 8px 12px; gap: 8px; font-size: 0.85rem; }
-    main { padding: 12px 16px; }
+
+  #empty { text-align: center; margin: 14vh auto 0; max-width: 520px; color: var(--muted); }
+  #empty .wave { display: flex; gap: 6px; justify-content: center; align-items: center; height: 54px; margin-bottom: 18px; }
+  #empty .wave i { width: 6px; border-radius: 6px; background: var(--accent); opacity: .8; animation: wave 1.2s ease-in-out infinite; }
+  #empty .wave i:nth-child(1) { height: 18px; animation-delay: 0s; } #empty .wave i:nth-child(2) { height: 34px; animation-delay: .1s; }
+  #empty .wave i:nth-child(3) { height: 50px; animation-delay: .2s; } #empty .wave i:nth-child(4) { height: 34px; animation-delay: .3s; }
+  #empty .wave i:nth-child(5) { height: 18px; animation-delay: .4s; }
+  @keyframes wave { 50% { transform: scaleY(.4); } }
+  #emptyText { font-size: 1.25rem; color: var(--text); font-weight: 500; line-height: 1.5; }
+  #emptyHint { font-size: .95rem; margin-top: 8px; }
+
+  #jump { position: fixed; right: 20px; bottom: 70px; display: none; z-index: 3; background: var(--accent); color: var(--accent-ink);
+          border: 0; border-radius: 999px; padding: 10px 16px; cursor: pointer; font-weight: 600; box-shadow: var(--shadow); }
+  footer { display: flex; gap: 12px; align-items: center; justify-content: center; flex-wrap: wrap;
+           padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); font-size: .8rem; color: var(--faint);
+           border-top: 1px solid var(--line); }
+  footer a { color: var(--accent); cursor: pointer; text-decoration: none; font-weight: 600; }
+
+  /* ---------- rating dialog ---------- */
+  dialog { border: 1px solid var(--line); border-radius: 20px; padding: 0; width: min(560px, calc(100vw - 24px));
+           background: var(--panel-solid); color: var(--text); box-shadow: var(--shadow); max-height: calc(100dvh - 24px); }
+  dialog::backdrop { background: rgba(3,7,18,.6); backdrop-filter: blur(3px); }
+  .dlg { padding: 22px 22px 18px; overflow-y: auto; }
+  .dlg h2 { margin: 0 0 4px; font-size: 1.25rem; letter-spacing: -.01em; }
+  .dlg .lead { margin: 0 0 16px; color: var(--muted); font-size: .9rem; }
+  .q { margin: 14px 0; }
+  .q > label, .q > .ql { display: block; font-weight: 600; font-size: .92rem; margin-bottom: 8px; }
+  .q .opt { font-weight: 400; color: var(--muted); font-size: .8rem; }
+  .stars { display: flex; gap: 4px; }
+  .stars button { background: none; border: 0; padding: 2px; cursor: pointer; line-height: 0; }
+  .stars svg { width: 34px; height: 34px; fill: transparent; stroke: var(--faint); stroke-width: 1.5; transition: transform .1s; }
+  .stars button.on svg { fill: var(--star); stroke: var(--star); }
+  .stars button:hover svg { transform: scale(1.12); }
+  .scale-hint { display: flex; justify-content: space-between; font-size: .75rem; color: var(--faint); max-width: 190px; margin-top: 2px; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pills button { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 7px 13px;
+                  font-size: .87rem; cursor: pointer; }
+  .pills button.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
+  .dlg input, .dlg textarea { width: 100%; font: inherit; font-size: .95rem; color: var(--text); background: var(--bg);
+                              border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .dlg textarea { min-height: 78px; resize: vertical; }
+  .dlg input:focus, .dlg textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .consent { font-size: .75rem; color: var(--faint); margin-top: 6px; }
+  .dlg-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; align-items: center; }
+  .dlg-actions .err { color: var(--bad); font-size: .85rem; margin-right: auto; }
+  .btn { border-radius: 10px; padding: 10px 18px; font-weight: 600; cursor: pointer; border: 1px solid var(--line); background: var(--panel); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .thanks { text-align: center; padding: 34px 22px; }
+  .thanks .check { width: 60px; height: 60px; border-radius: 50%; background: var(--accent-soft); display: grid; place-items: center; margin: 0 auto 14px; }
+  .thanks .check svg { width: 30px; height: 30px; stroke: var(--accent); }
+
+  #nudge { position: fixed; left: 50%; bottom: 74px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
+           background: var(--panel-solid); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow);
+           padding: 12px 14px; display: flex; gap: 12px; align-items: center; transition: .3s; z-index: 4; max-width: calc(100vw - 24px); }
+  #nudge.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  #nudge span { font-size: .9rem; }
+
+  @media (max-width: 720px) {
+    :root { --vi-size: 1.4rem; }
+    header { gap: 8px; padding: 8px 10px; flex-wrap: wrap; }
+    .titles small, .tools .hide-sm { display: none; }
+    .status { font-size: .78rem; }
+    .rate-btn .label { display: none; }
+    .para { padding-left: 14px; }
+    #live { padding-left: 14px; }
   }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
-<body>
+<body class="layout-paragraph">
 <header>
-  <span class="dot" id="dot"></span>
-  <strong id="heading">Bản dịch trực tiếp</strong>
+  <div class="brand">
+    <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg></div>
+    <div class="titles"><strong id="heading">Bản dịch trực tiếp</strong><small id="tagline">Phiên dịch y khoa bằng AI · V2T</small></div>
+  </div>
+  <span id="dir" class="chip">EN → VI</span>
   <span id="demo" class="badge" title="Bản trình diễn: nội dung và bản dịch được chuẩn bị trước">DEMO</span>
-  <span id="dir" class="dir">EN → VI</span>
-  <span id="state">Đang kết nối…</span>
+  <span class="status"><span class="dot" id="dot"></span><span id="state">Đang kết nối…</span></span>
   <span class="spacer"></span>
-  <button id="smaller" title="Chữ nhỏ hơn">A−</button>
-  <button id="bigger" title="Chữ lớn hơn">A+</button>
-  <button id="theme" title="Đổi nền sáng/tối">◐</button>
+  <div class="tools">
+    <button class="icon-btn hide-sm" id="smaller" title="Chữ nhỏ hơn" aria-label="Chữ nhỏ hơn">A−</button>
+    <button class="icon-btn hide-sm" id="bigger" title="Chữ lớn hơn" aria-label="Chữ lớn hơn">A+</button>
+    <button class="icon-btn" id="theme" title="Đổi nền sáng/tối" aria-label="Đổi nền sáng/tối">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg>
+    </button>
+    <button class="icon-btn rate-btn" id="rate" title="Đánh giá bản dịch">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>
+      <span class="label" id="rateLabel">Đánh giá</span>
+    </button>
+  </div>
 </header>
+
 <main id="main">
   <div class="wrap">
-    <div id="empty">Bản dịch sẽ xuất hiện ở đây khi diễn giả bắt đầu nói.</div>
+    <div id="empty">
+      <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      <div id="emptyText">Bản dịch sẽ xuất hiện ở đây khi diễn giả bắt đầu nói.</div>
+      <div id="emptyHint">Có thể phóng to chữ bằng nút A+ · đổi nền sáng/tối ở góc trên.</div>
+    </div>
     <div id="list"></div>
     <div id="live"><div class="vi" id="draft"></div><div class="en" id="interim"></div></div>
   </div>
 </main>
 <button id="jump">↓ Mới nhất</button>
-<footer id="footnote">Bản dịch tự động bằng AI. Có thể có sai sót — đối chiếu với tiếng Anh bên dưới mỗi dòng.</footer>
+
+<div id="nudge" role="status">
+  <span id="nudgeText">Bản dịch có hữu ích không? Đánh giá trong 30 giây.</span>
+  <button class="btn primary" id="nudgeGo">Đánh giá</button>
+  <button class="icon-btn" id="nudgeClose" aria-label="Đóng">✕</button>
+</div>
+
+<footer>
+  <span id="footnote">Bản dịch tự động bằng AI. Có thể có sai sót — đối chiếu với bản gốc bên dưới mỗi đoạn.</span>
+  <a id="footRate">Góp ý chất lượng bản dịch →</a>
+  <a id="footBrief" target="_blank" rel="noopener">Biên bản các buổi họp →</a>
+</footer>
+
+<dialog id="dlg" aria-labelledby="fbTitle">
+  <form method="dialog" id="fbForm" class="dlg" novalidate>
+    <h2 id="fbTitle">Đánh giá bản dịch</h2>
+    <p class="lead" id="fbLead">Ý kiến của quý bác sĩ giúp chúng tôi cải thiện hệ thống. Mất khoảng 30 giây.</p>
+
+    <div class="q"><span class="ql" id="qRating">Chất lượng bản dịch nói chung</span>
+      <div class="stars" data-name="rating"></div>
+      <div class="scale-hint"><span id="hintLow">Rất kém</span><span id="hintHigh">Rất tốt</span></div></div>
+
+    <div class="q"><span class="ql" id="qTerms">Thuật ngữ chuyên môn được dịch đúng</span>
+      <div class="stars" data-name="terms"></div></div>
+
+    <div class="q"><span class="ql" id="qCompare">So với công cụ dịch / phiên dịch đã dùng trước đây</span>
+      <div class="pills" data-name="compare"></div></div>
+
+    <div class="q"><span class="ql" id="qReuse">Muốn dùng hệ thống này ở hội thảo sau?</span>
+      <div class="pills" data-name="reuse"></div></div>
+
+    <div class="q"><span class="ql" id="qRole">Bạn là</span>
+      <div class="pills" data-name="role"></div></div>
+
+    <div class="q"><label for="fbComment" id="qComment">Góp ý <span class="opt" id="optional">(không bắt buộc)</span></label>
+      <textarea id="fbComment" maxlength="1500" placeholder="Thuật ngữ nào dịch chưa đúng? Tốc độ, cỡ chữ…"></textarea></div>
+
+    <div class="q"><label for="fbName" id="qName">Họ tên, khoa <span class="opt" id="optional2">(không bắt buộc)</span></label>
+      <input id="fbName" maxlength="120" autocomplete="name" placeholder="VD: BS. Nguyễn Văn A — Ngoại thần kinh">
+      <div class="consent" id="consent">Nếu điền tên, quý bác sĩ đồng ý cho nhóm dự án trích dẫn ý kiến này trong báo cáo đánh giá.</div></div>
+
+    <div class="dlg-actions">
+      <span class="err" id="fbErr"></span>
+      <button type="button" class="btn" id="fbCancel">Để sau</button>
+      <button type="submit" class="btn primary" id="fbSend">Gửi đánh giá</button>
+    </div>
+  </form>
+  <div class="thanks" id="thanks" hidden>
+    <div class="check"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+    <h2 id="thanksTitle" style="margin:0 0 6px">Cảm ơn quý bác sĩ!</h2>
+    <p class="lead" id="thanksText" style="margin:0 0 18px">Đánh giá đã được ghi nhận.</p>
+    <button class="btn primary" id="thanksClose">Tiếp tục xem</button>
+  </div>
+</dialog>
 
 <script>
 (() => {
@@ -113,33 +266,69 @@
   const $ = (id) => document.getElementById(id);
   const list = $("list"), main = $("main"), interim = $("interim"), draft = $("draft");
   let follow = true;
+  // Server address: empty = this site; the Vercel copy of this page sets it in config.js.
+  const API = (window.V2T_API || "").replace(/\/+$/, "");
+  const wsUrl = (path) => API ? API.replace(/^http/, "ws") + path
+                              : `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${path}`;
 
   // ---- interface language follows the translation direction ----
   // en-vi: a foreign speaker, Vietnamese readers. vi-en: a Vietnamese speaker, English readers.
   const UI = {
     "en-vi": {
-      lang: "vi", heading: "Bản dịch trực tiếp", dir: "EN → VI",
+      lang: "vi", heading: "Bản dịch trực tiếp", tagline: "Phiên dịch y khoa bằng AI · V2T", dir: "EN → VI",
       smaller: "Chữ nhỏ hơn", bigger: "Chữ lớn hơn", theme: "Đổi nền sáng/tối", jump: "↓ Mới nhất",
       live: "Đang dịch trực tiếp", reconnecting: "Đang kết nối lại…", paused: "Tạm dừng",
       asrLost: "Mất kết nối nhận dạng giọng nói", serverLost: "Mất kết nối máy chủ, đang thử lại…",
-      emptyConnecting: "Đang kết nối… vui lòng chờ trong giây lát.", emptyPaused: "Đang tạm dừng.",
+      emptyConnecting: "Đang kết nối… vui lòng chờ trong giây lát.", emptyPaused: "Phiên dịch đang tạm dừng.",
       emptyError: "Mất kết nối nhận dạng giọng nói. Đang thử lại…",
       emptyReady: "Sẵn sàng. Bản dịch sẽ xuất hiện khi diễn giả bắt đầu nói.",
-      footBilingual: "Bản dịch tự động bằng AI. Có thể có sai sót — đối chiếu với tiếng Anh bên dưới mỗi dòng.",
+      emptyHint: "Có thể phóng to chữ bằng nút A+ · đổi nền sáng/tối ở góc trên.",
+      footBilingual: "Bản dịch tự động bằng AI. Có thể có sai sót — đối chiếu với tiếng Anh bên dưới mỗi đoạn.",
       footOnly: "Bản dịch tự động bằng AI. Có thể có sai sót.",
       checkTerm: "Kiểm tra thuật ngữ: ", notTranslated: "Chưa dịch được ({e}) — hiển thị bản gốc",
+      rate: "Đánh giá", footRate: "Góp ý chất lượng bản dịch →", footBrief: "Biên bản các buổi họp →",
+      nudge: "Bản dịch có hữu ích không? Đánh giá trong 30 giây.",
+      fbTitle: "Đánh giá bản dịch", fbLead: "Ý kiến của quý bác sĩ giúp chúng tôi cải thiện hệ thống. Mất khoảng 30 giây.",
+      qRating: "Chất lượng bản dịch nói chung", qTerms: "Thuật ngữ chuyên môn được dịch đúng",
+      hintLow: "Rất kém", hintHigh: "Rất tốt",
+      qCompare: "So với công cụ dịch / phiên dịch đã dùng trước đây", qReuse: "Muốn dùng hệ thống này ở hội thảo sau?",
+      qRole: "Bạn là", qComment: "Góp ý", qName: "Họ tên, khoa", optional: "(không bắt buộc)",
+      commentPh: "Thuật ngữ nào dịch chưa đúng? Tốc độ, cỡ chữ…", namePh: "VD: BS. Nguyễn Văn A — Ngoại thần kinh",
+      consent: "Nếu điền tên, quý bác sĩ đồng ý cho nhóm dự án trích dẫn ý kiến này trong báo cáo đánh giá.",
+      cancel: "Để sau", send: "Gửi đánh giá", sending: "Đang gửi…", needRating: "Vui lòng chọn số sao.",
+      sendFail: "Chưa gửi được, vui lòng thử lại.", thanksTitle: "Cảm ơn quý bác sĩ!",
+      thanksText: "Đánh giá đã được ghi nhận.", thanksClose: "Tiếp tục xem",
+      compare: [["much_better", "Tốt hơn nhiều"], ["better", "Tốt hơn"], ["same", "Tương đương"], ["worse", "Kém hơn"], ["never_used", "Chưa dùng"]],
+      reuse: [["yes", "Có"], ["maybe", "Có thể"], ["no", "Không"]],
+      role: [["doctor", "Bác sĩ"], ["nurse", "Điều dưỡng"], ["student", "Học viên"], ["guest", "Khách mời"], ["other", "Khác"]],
     },
     "vi-en": {
-      lang: "en", heading: "Live translation", dir: "VI → EN",
+      lang: "en", heading: "Live translation", tagline: "AI medical interpreting · V2T", dir: "VI → EN",
       smaller: "Smaller text", bigger: "Larger text", theme: "Light/dark background", jump: "↓ Latest",
       live: "Live", reconnecting: "Reconnecting…", paused: "Paused",
       asrLost: "Speech recognition disconnected", serverLost: "Server connection lost, retrying…",
-      emptyConnecting: "Connecting… please wait a moment.", emptyPaused: "Paused.",
+      emptyConnecting: "Connecting… please wait a moment.", emptyPaused: "Interpreting is paused.",
       emptyError: "Speech recognition disconnected. Retrying…",
       emptyReady: "Ready. The translation appears here when the speaker starts talking.",
-      footBilingual: "Automatic AI translation. It may contain errors — compare with the Vietnamese under each line.",
+      emptyHint: "Use A+ for larger text · switch light/dark at the top.",
+      footBilingual: "Automatic AI translation. It may contain errors — compare with the Vietnamese under each paragraph.",
       footOnly: "Automatic AI translation. It may contain errors.",
       checkTerm: "Check term: ", notTranslated: "Not translated ({e}) — showing the original",
+      rate: "Rate", footRate: "Rate the translation →", footBrief: "Meeting records →",
+      nudge: "Is the translation helpful? Rate it in 30 seconds.",
+      fbTitle: "Rate the translation", fbLead: "Your opinion helps us improve the system. It takes about 30 seconds.",
+      qRating: "Overall translation quality", qTerms: "Medical terms translated correctly",
+      hintLow: "Very poor", hintHigh: "Excellent",
+      qCompare: "Compared with tools or interpreters you used before", qReuse: "Would you use it at the next meeting?",
+      qRole: "You are", qComment: "Comments", qName: "Name, department", optional: "(optional)",
+      commentPh: "Any term translated wrongly? Speed, text size…", namePh: "e.g. Dr. Jane Smith — Neurosurgery",
+      consent: "If you give your name, you agree that the project team may quote this comment in its evaluation report.",
+      cancel: "Later", send: "Send", sending: "Sending…", needRating: "Please choose a star rating.",
+      sendFail: "Could not send, please try again.", thanksTitle: "Thank you!",
+      thanksText: "Your rating has been recorded.", thanksClose: "Back to the translation",
+      compare: [["much_better", "Much better"], ["better", "Better"], ["same", "About the same"], ["worse", "Worse"], ["never_used", "Never used one"]],
+      reuse: [["yes", "Yes"], ["maybe", "Maybe"], ["no", "No"]],
+      role: [["doctor", "Doctor"], ["nurse", "Nurse"], ["student", "Trainee"], ["guest", "Guest"], ["other", "Other"]],
     },
   };
   let uiMode = "en-vi";
@@ -148,11 +337,14 @@
     if (!UI[mode]) return;
     uiMode = mode;
     document.documentElement.lang = ui("lang");
-    document.title = ui("heading");
-    $("heading").textContent = ui("heading");
-    $("dir").textContent = ui("dir");
+    document.title = ui("heading") + " · V2T";
+    for (const id of ["heading", "tagline", "dir", "jump", "footRate", "footBrief", "nudgeText"]) {
+      $(id).textContent = ui(id === "nudgeText" ? "nudge" : id);
+    }
     $("smaller").title = ui("smaller"); $("bigger").title = ui("bigger"); $("theme").title = ui("theme");
-    $("jump").textContent = ui("jump");
+    $("rateLabel").textContent = ui("rate"); $("nudgeGo").textContent = ui("rate");
+    $("emptyHint").textContent = ui("emptyHint");
+    buildForm();
   }
 
   // ---- preferences (per viewer; optional) ----
@@ -161,15 +353,12 @@
     set(k, v) { try { localStorage.setItem(k, v); } catch {} },
   };
   let size = parseFloat(store.get("v2t.size", "0")) || 0;
-  const applySize = () => {
-    if (size) document.documentElement.style.setProperty("--vi-size", size + "rem");
-  };
+  const applySize = () => { if (size) document.documentElement.style.setProperty("--vi-size", size + "rem"); };
   applySize();
   const currentSize = () => size || parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--vi-size")) || 2.1;
   $("bigger").onclick = () => { size = Math.min(5, currentSize() + 0.2); applySize(); store.set("v2t.size", size); };
   $("smaller").onclick = () => { size = Math.max(1, currentSize() - 0.2); applySize(); store.set("v2t.size", size); };
-  const theme = store.get("v2t.theme", "dark");
-  document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.theme = store.get("v2t.theme", "dark");
   $("theme").onclick = () => {
     const t = document.documentElement.dataset.theme === "light" ? "dark" : "light";
     document.documentElement.dataset.theme = t; store.set("v2t.theme", t);
@@ -187,8 +376,6 @@
   // Two layouts, switched from the control page:
   //   "paragraph": phrases flow together; a new paragraph starts after a pause or when it gets long.
   //   "lines":     one block per phrase.
-  // New paragraph after a real pause (gap minus the time it took to say the new phrase),
-  // or once a paragraph is long and the last sentence has ended.
   const PARA_PAUSE_MS = 4000, MS_PER_WORD = 400, PARA_HARD_WORDS = 110, MAX_PARAS = 40;
   const MAX_SENTENCES = 4;  // at most 4 sentences per paragraph, counting full stops only
   // Full stops that end a sentence: not decimals (2.5) and not abbreviations (e.g., Dr., vs.).
@@ -203,10 +390,10 @@
   const data = new Map();   // id -> {id, en, vi, done, flags, error, t}
   const nodes = new Map();  // id -> {vi, en, box}
   let layout = "paragraph";
-  let para = null;          // current paragraph while in paragraph layout
+  let para = null;
   const paras = [];
-  let draftText = "";       // provisional Vietnamese for the words still being spoken
-  let draftSpan = null;     // ...shown inline at the end of the current paragraph
+  let draftText = "";
+  let draftSpan = null;
 
   function newParagraph(t) {
     const box = el("div", "para"), vi = el("div", "vi"), en = el("div", "en");
@@ -249,18 +436,16 @@
     const silence = para ? t - para.lastT - words(s.en) * MS_PER_WORD : 0;
     const ended = para && SENTENCE_END.test(para.lastEn);
     const newSentences = fullStops(s.en);
-    if (draftSpan) { draftSpan.remove(); draftSpan = null; }  // this phrase takes over from its draft
+    if (draftSpan) { draftSpan.remove(); draftSpan = null; }
     const hasContent = para && para.ids.length;
     const mode = s.mode || "en-vi";
-    // New paragraph when: the speaker's language changed, a real pause, it already has 4 sentences
-    // (full stops only) or this phrase would take it past 4, or it is very long without a full stop.
     const full = para && ended && para.sentences + newSentences > MAX_SENTENCES && para.sentences > 0;
     if (!para || (hasContent && (para.mode !== mode || silence > PARA_PAUSE_MS || full
                                  || para.sentences >= MAX_SENTENCES || para.words >= PARA_HARD_WORDS))) {
       newParagraph(t);
     }
     para.mode = mode;
-    const vi = el("span", "s"), en = el("span", "s");
+    const vi = el("span", "s fresh"), en = el("span", "s");
     para.vi.append(vi); para.en.append(en);
     para.words += words(s.en); para.sentences += newSentences;
     para.lastT = t; para.lastEn = s.en || ""; para.ids.push(s.id);
@@ -280,7 +465,7 @@
     const s = data.get(id), n = nodes.get(id);
     if (!s || !n) return;
     n.en.textContent = s.en || "";
-    const placeholder = !s.done && !s.vi && s.placeholder;  // draft until the final words stream in
+    const placeholder = !s.done && !s.vi && s.placeholder;
     n.vi.textContent = fitText(n.vi, placeholder ? s.placeholder : (s.vi || ""));
     n.vi.classList.toggle("placeholder", Boolean(placeholder));
     n.vi.classList.toggle("pending", !s.done);
@@ -321,15 +506,19 @@
     scrollDown();
   }
 
+  let lastPaused = false;
   function setStatus(st) {
     $("demo").style.display = st.demo ? "inline-block" : "none";
     if (st.display_style && st.display_style !== layout) { layout = st.display_style; rerender(); }
     if (st.mode && st.mode !== uiMode) applyUiMode(st.mode);
-    $("empty").textContent = {
+    $("emptyText").textContent = {
       connecting: ui("emptyConnecting"), paused: ui("emptyPaused"), error: ui("emptyError"),
     }[st.phase] || ui("emptyReady");
     document.body.classList.toggle("hide-en", st.show_english === false);
     $("footnote").textContent = st.show_english === false ? ui("footOnly") : ui("footBilingual");
+    // A break (operator pressed Pause) after the reader has followed a while: good moment to ask.
+    if (st.paused && !lastPaused && data.size >= 15) maybeNudge(true);
+    lastPaused = Boolean(st.paused);
     const dot = $("dot"), label = $("state");
     dot.className = "dot";
     if (st.paused) { dot.classList.add("warn"); label.textContent = ui("paused"); return; }
@@ -368,16 +557,95 @@
       }
       case "segment_done": upsert({ id: msg.id, vi: msg.vi, done: true, flags: msg.flags, error: msg.error }); break;
       case "interim": interim.textContent = msg.en || ""; break;
+      case "reset":  // the operator cleared the screens (e.g. a new session)
+        data.clear(); draftText = ""; interim.textContent = ""; rerender(); return;
       case "status": setStatus(msg); return;
     }
     scrollDown();
   }
 
+  // ---- doctors' rating ----
+  const STAR = '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>';
+  const answers = { rating: 0, terms: 0, compare: null, reuse: null, role: null };
+  function buildForm() {
+    const set = (id, key) => { $(id).textContent = ui(key); };
+    set("fbTitle", "fbTitle"); set("fbLead", "fbLead"); set("qRating", "qRating"); set("qTerms", "qTerms");
+    set("hintLow", "hintLow"); set("hintHigh", "hintHigh"); set("qCompare", "qCompare"); set("qReuse", "qReuse");
+    set("qRole", "qRole"); set("consent", "consent"); set("fbCancel", "cancel"); set("fbSend", "send");
+    set("thanksTitle", "thanksTitle"); set("thanksText", "thanksText"); set("thanksClose", "thanksClose");
+    $("qComment").firstChild.textContent = ui("qComment") + " "; $("optional").textContent = ui("optional");
+    $("qName").firstChild.textContent = ui("qName") + " "; $("optional2").textContent = ui("optional");
+    $("fbComment").placeholder = ui("commentPh"); $("fbName").placeholder = ui("namePh");
+    document.querySelectorAll(".stars").forEach((box) => {
+      const name = box.dataset.name;
+      box.textContent = "";
+      for (let i = 1; i <= 5; i++) {
+        const b = el("button"); b.type = "button"; b.innerHTML = STAR; b.setAttribute("aria-label", `${i}/5`);
+        b.onclick = () => { answers[name] = i; paintStars(box, i); };
+        box.append(b);
+      }
+      paintStars(box, answers[name]);
+    });
+    document.querySelectorAll(".pills").forEach((box) => {
+      const name = box.dataset.name;
+      box.textContent = "";
+      for (const [value, label] of ui(name)) {
+        const b = el("button", answers[name] === value ? "on" : "", label); b.type = "button";
+        b.onclick = () => {
+          answers[name] = answers[name] === value ? null : value;
+          box.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b && answers[name] === value));
+        };
+        box.append(b);
+      }
+    });
+  }
+  const paintStars = (box, n) => [...box.children].forEach((b, i) => b.classList.toggle("on", i < n));
+
+  const dlg = $("dlg");
+  function openRating() {
+    $("fbForm").hidden = false; $("thanks").hidden = true; $("fbErr").textContent = "";
+    hideNudge();
+    if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
+  }
+  const closeRating = () => { if (dlg.open) dlg.close(); };
+  $("rate").onclick = openRating; $("footRate").onclick = openRating;
+  $("fbCancel").onclick = closeRating; $("thanksClose").onclick = closeRating;
+  $("fbForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!answers.rating) { $("fbErr").textContent = ui("needRating"); return; }
+    $("fbSend").disabled = true; $("fbSend").textContent = ui("sending"); $("fbErr").textContent = "";
+    try {
+      const r = await fetch(API + "/api/feedback", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...answers, terms: answers.terms || null, mode: uiMode,
+                               comment: $("fbComment").value.trim(), name: $("fbName").value.trim() }),
+      });
+      if (!r.ok && r.status !== 429) throw new Error(r.status);
+      store.set("v2t.rated", String(Date.now()));
+      $("fbForm").hidden = true; $("thanks").hidden = false;
+    } catch { $("fbErr").textContent = ui("sendFail"); }
+    $("fbSend").disabled = false; $("fbSend").textContent = ui("send");
+  });
+
+  // Gentle reminder: once, after 20 minutes of reading, or at the first break. Never after rating.
+  const nudge = $("nudge");
+  function hideNudge() { nudge.classList.remove("show"); }
+  function maybeNudge() {
+    if (store.get("v2t.rated", "") || store.get("v2t.nudged", "") === new Date().toDateString() || dlg.open) return;
+    store.set("v2t.nudged", new Date().toDateString());
+    nudge.classList.add("show");
+    setTimeout(hideNudge, 30000);
+  }
+  $("nudgeGo").onclick = openRating; $("nudgeClose").onclick = hideNudge;
+  setTimeout(() => { if (data.size >= 15) maybeNudge(); }, 20 * 60 * 1000);
+
+  $("footBrief").href = (API || "") + "/brief";
+  applyUiMode("en-vi");
+
   // ---- WebSocket with automatic reconnect ----
   let delay = 500;
   function connect() {
-    const proto = location.protocol === "https:" ? "wss" : "ws";
-    const ws = new WebSocket(`${proto}://${location.host}/ws`);
+    const ws = new WebSocket(wsUrl("/ws"));
     ws.onopen = () => { delay = 500; };
     ws.onmessage = (e) => { try { handle(JSON.parse(e.data)); } catch (err) { console.error(err); } };
     ws.onclose = () => {

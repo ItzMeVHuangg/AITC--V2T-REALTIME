@@ -2,20 +2,31 @@
 
 from __future__ import annotations
 
+import asyncio
+import csv
+import hmac
+import html
 import io
+import json
 import logging
+import os
 import socket
 import time
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlsplit
 
 import segno
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, Response
-from pydantic import BaseModel
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
+from pydantic import BaseModel, Field
 
-from .config import MODES
+from .brief import DATE_RE, available_dates, build_brief, load_day
+from .config import ENV_FILE, MODES, ROOT, update_env_file
 from .credits import PROVIDERS, CreditTracker
 from .hub import Hub
 from .pipeline import Pipeline
@@ -37,13 +48,83 @@ def lan_ip() -> str:
         s.close()
 
 
+class AiConfigIn(BaseModel):
+    translator: Literal["openai", "claude", "gemini"] | None = None
+    model: str | None = Field(default=None, max_length=80, pattern=r"^[A-Za-z0-9._:\-/]*$")
+    keys: dict[Literal["deepgram", "openai", "anthropic", "gemini"], str] | None = None
+    save: bool = False  # also write to .env, so the next start uses it
+
+
 class CreditIn(BaseModel):
     usd: float | None = None  # balance shown on the provider's billing page; null clears it
 
 
-def create_app(pipeline_factory, port: int) -> FastAPI:
+class FeedbackIn(BaseModel):
+    """A doctor's rating, sent from the display page (no login: doctors only scan a QR code)."""
+    rating: int = Field(ge=1, le=5)                      # overall quality of the translation
+    terms: int | None = Field(default=None, ge=1, le=5)  # medical terms translated correctly
+    compare: Literal["much_better", "better", "same", "worse", "never_used"] | None = None  # vs. tools used before
+    reuse: Literal["yes", "maybe", "no"] | None = None   # would use it at the next meeting
+    role: Literal["doctor", "nurse", "student", "guest", "other"] | None = None
+    name: str = Field(default="", max_length=120)        # optional, for a named endorsement
+    comment: str = Field(default="", max_length=1500)
+    mode: Literal["en-vi", "vi-en"] | None = None
+
+
+FEEDBACK_FIELDS = ("time", "session", "mode", "rating", "terms", "compare", "reuse", "role", "name", "comment")
+
+
+class _Attempts:
+    """Sliding-window counter per client address (wrong PINs, repeated ratings)."""
+
+    def __init__(self, limit: int, window_s: float) -> None:
+        self.limit, self.window_s = limit, window_s
+        self._hits: dict[str, deque[float]] = defaultdict(deque)
+
+    def blocked(self, key: str) -> bool:
+        hits, now = self._hits[key], time.monotonic()
+        while hits and now - hits[0] > self.window_s:
+            hits.popleft()
+        return len(hits) >= self.limit
+
+    def add(self, key: str) -> None:
+        self._hits[key].append(time.monotonic())
+
+
+def _page(title: str, body: str, status: int = 200) -> HTMLResponse:
+    """Small standalone page (list of meeting records, reader code form)."""
+    return HTMLResponse(f"""<!doctype html><html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>{html.escape(title)}</title>
+<style>body{{margin:0;background:#f6f8fb;color:#0f172a;font-family:"Segoe UI",system-ui,Roboto,Arial,sans-serif}}
+@media (prefers-color-scheme:dark){{body{{background:#0b1220;color:#e8edf5}} .c{{background:#111a2c!important;border-color:#1f2a40!important}}}}
+.w{{max-width:640px;margin:0 auto;padding:32px 18px}} h1{{font-size:1.4rem}} .k{{color:#0d9488;font-weight:700;font-size:.8rem;
+letter-spacing:.08em;text-transform:uppercase}} .c{{display:block;background:#fff;border:1px solid #e3e8f0;border-radius:14px;
+padding:14px 16px;margin:10px 0;color:inherit;text-decoration:none}} .c b{{display:block}} .c span{{color:#5b6880;font-size:.9rem}}
+input,button{{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid #cbd5e1}} button{{background:#0d9488;color:#fff;
+border:0;font-weight:600}}</style></head><body><div class="w"><div class="k">V2T · Biên bản hội thảo</div>{body}</div></body></html>""",
+                        status_code=status)
+
+
+def create_app(pipeline_factory, port: int, control_pin: str | None = None,
+               allowed_origins: list[str] | None = None, public_url: str | None = None,
+               reader_code: str | None = None) -> FastAPI:
+    """control_pin: when set (web deployment), the control API works from anywhere with this PIN, sent as the
+    X-Control-Pin header (or ?pin= on the audio WebSocket). When empty, only the computer running the app can
+    control it, as before.
+    allowed_origins: other sites whose pages may call the API, e.g. the Vercel address of the pages.
+    public_url: address of the display page, for the QR code (default: this computer's LAN address)."""
+    control_pin = (os.getenv("CONTROL_PIN", "") if control_pin is None else control_pin).strip()
+    if allowed_origins is None:
+        allowed_origins = [o.strip().rstrip("/") for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()]
+    public_url = (os.getenv("PUBLIC_URL", "") if public_url is None else public_url).strip()
+    # Meeting records may hold case discussions: when READER_CODE is set, readers type it once (kept 30 days).
+    reader_code = (os.getenv("READER_CODE", "") if reader_code is None else reader_code).strip()
+    brief_job: dict = {"running": False, "date": "", "step": "", "done": 0, "total": 0, "error": "",
+                       "cost_usd": 0.0, "finished_at": ""}
     hub = Hub()
     state: dict = {}
+    failed_pins = _Attempts(limit=10, window_s=600)
+    feedback_hits = _Attempts(limit=8, window_s=600)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -59,6 +140,37 @@ def create_app(pipeline_factory, port: int) -> FastAPI:
             await pipeline.stop()
 
     app = FastAPI(title="V2T-REALTIME", lifespan=lifespan)
+    if allowed_origins:
+        app.add_middleware(CORSMiddleware, allow_origins=allowed_origins, allow_methods=["GET", "POST"],
+                           allow_headers=["Content-Type", "X-Control-Pin"], max_age=600)
+
+    def client_key(conn) -> str:
+        # Behind a web host's proxy, the proxy appends the real address as the LAST X-Forwarded-For entry
+        # (earlier entries can be typed by the client, so they are not used for the PIN lockout).
+        fwd = conn.headers.get("x-forwarded-for", "")
+        return fwd.split(",")[-1].strip() or (conn.client.host if conn.client else "?")
+
+    def check_pin(given: str | None, key: str) -> None:
+        if failed_pins.blocked(key):
+            raise HTTPException(429, "Too many wrong PINs. Wait 10 minutes.")
+        if not given or not hmac.compare_digest(given.encode(), control_pin.encode()):
+            failed_pins.add(key)
+            raise HTTPException(401, "PIN required" if not given else "Wrong PIN")
+
+    def require_control(request: Request) -> None:
+        if control_pin:
+            check_pin(request.headers.get("x-control-pin"), client_key(request))
+        else:
+            require_local(request)
+
+    def display_url() -> str:
+        return public_url or f"http://{lan_ip()}:{port}/"
+
+    def data_dir() -> Path:
+        settings = getattr(state.get("pipeline"), "settings", None)
+        d = getattr(settings, "transcripts_dir", None) or ROOT / "transcripts"
+        d.mkdir(parents=True, exist_ok=True)
+        return d
 
     def require_local(request: Request) -> None:
         host = request.client.host if request.client else ""
@@ -78,8 +190,32 @@ def create_app(pipeline_factory, port: int) -> FastAPI:
 
     @app.get("/control")
     async def control(request: Request) -> FileResponse:
-        require_local(request)
+        if not control_pin:  # with a PIN the page itself is public; everything it does needs the PIN
+            require_local(request)
         return FileResponse(STATIC / "control.html")
+
+    @app.get("/config.js")
+    async def config_js() -> Response:
+        # Served by this server: the pages talk to it directly. The Vercel copy sets the server's address.
+        return Response("window.V2T_API = window.V2T_API || '';\n", media_type="text/javascript",
+                        headers={"Cache-Control": "no-cache"})
+
+    @app.get("/assets/{name}")
+    async def asset(name: str) -> FileResponse:
+        path = (STATIC / "assets" / name).resolve()
+        if path.parent != (STATIC / "assets").resolve() or not path.is_file():
+            raise HTTPException(404)
+        return FileResponse(path)
+
+    @app.get("/health")
+    async def health() -> dict:
+        return {"ok": True}
+
+    @app.get("/api/auth")
+    async def auth(request: Request) -> dict:
+        """Lets the control page check the PIN before showing the controls."""
+        require_control(request)
+        return {"ok": True, "pin": bool(control_pin)}
 
     @app.get("/api/status")
     async def status() -> JSONResponse:
@@ -87,19 +223,19 @@ def create_app(pipeline_factory, port: int) -> FastAPI:
 
     @app.post("/api/pause")
     async def pause(request: Request) -> dict:
-        require_local(request)
+        require_control(request)
         await state["pipeline"].pause()
         return {"paused": True}
 
     @app.post("/api/resume")
     async def resume(request: Request) -> dict:
-        require_local(request)
+        require_control(request)
         await state["pipeline"].resume()
         return {"paused": False}
 
     @app.post("/api/show-english/{state_value}")
     async def show_english(state_value: str, request: Request) -> dict:
-        require_local(request)
+        require_control(request)
         if state_value not in ("on", "off"):
             raise HTTPException(400, "Use /api/show-english/on or /api/show-english/off")
         await state["pipeline"].set_show_english(state_value == "on")
@@ -107,7 +243,7 @@ def create_app(pipeline_factory, port: int) -> FastAPI:
 
     @app.post("/api/display-style/{style}")
     async def display_style(style: str, request: Request) -> dict:
-        require_local(request)
+        require_control(request)
         if style not in ("paragraph", "lines"):
             raise HTTPException(400, "Use /api/display-style/paragraph or /api/display-style/lines")
         await state["pipeline"].set_display_style(style)
@@ -116,7 +252,7 @@ def create_app(pipeline_factory, port: int) -> FastAPI:
     @app.post("/api/mode/{mode}")
     async def set_mode(mode: str, request: Request) -> dict:
         """Translation direction: en-vi (foreign speaker) or vi-en (Vietnamese speaker)."""
-        require_local(request)
+        require_control(request)
         if mode not in MODES:
             raise HTTPException(400, "Use /api/mode/en-vi or /api/mode/vi-en")
         await state["pipeline"].set_mode(mode)
@@ -124,8 +260,40 @@ def create_app(pipeline_factory, port: int) -> FastAPI:
 
     @app.post("/api/reload")
     async def reload(request: Request) -> dict:
-        require_local(request)
+        require_control(request)
         return await state["pipeline"].reload_terms()
+
+    @app.post("/api/reset-display")
+    async def reset_display(request: Request) -> dict:
+        """Clear every display page. Transcripts on disk are not touched."""
+        require_control(request)
+        await state["pipeline"].reset_display()
+        return {"ok": True}
+
+    @app.get("/api/ai-config")
+    async def get_ai_config(request: Request) -> dict:
+        require_control(request)
+        return {**state["pipeline"].ai_config(), "can_save": ENV_FILE.exists()}
+
+    @app.post("/api/ai-config")
+    async def set_ai_config(body: AiConfigIn, request: Request) -> dict:
+        """Change translator, model or API keys while running. Keys are never sent back, only their last 4 characters."""
+        require_control(request)
+        pipeline = state["pipeline"]
+        try:
+            result = await pipeline.apply_ai_config(body.translator, body.model, body.keys)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        saved = False
+        if body.save:
+            s = pipeline.settings
+            updates = {"TRANSLATOR": s.translator, "OPENAI_MODEL": s.openai_model, "CLAUDE_MODEL": s.claude_model,
+                       "GEMINI_MODEL": s.gemini_model}
+            names = {"deepgram": "DEEPGRAM_API_KEY", "openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY",
+                     "gemini": "GEMINI_API_KEY"}
+            updates |= {names[k]: v.strip() for k, v in (body.keys or {}).items() if k in names and v.strip()}
+            saved = update_env_file(updates)
+        return {**result, "saved": saved, "can_save": ENV_FILE.exists()}
 
     def credit_tracker() -> CreditTracker:
         if "credits" not in state:
@@ -140,12 +308,12 @@ def create_app(pipeline_factory, port: int) -> FastAPI:
     @app.get("/api/credits")
     async def credits(request: Request, refresh: bool = False) -> dict:
         """Credit left on each API key in use. Local only: it is account information, not for the displays."""
-        require_local(request)
+        require_control(request)
         return await credit_tracker().report(force=refresh)
 
     @app.post("/api/credits/{provider}")
     async def set_credit(provider: str, body: CreditIn, request: Request) -> dict:
-        require_local(request)
+        require_control(request)
         if provider not in PROVIDERS:
             raise HTTPException(400, "Unknown provider: use " + ", ".join(PROVIDERS))
         try:
@@ -155,15 +323,224 @@ def create_app(pipeline_factory, port: int) -> FastAPI:
         return await credit_tracker().report()
 
     @app.get("/api/display-url")
-    async def display_url() -> dict:
-        return {"url": f"http://{lan_ip()}:{port}/"}
+    async def get_display_url() -> dict:
+        return {"url": display_url(), "public": bool(public_url)}
 
     @app.get("/api/qr.svg")
     async def qr() -> Response:
         buf = io.BytesIO()
-        segno.make(f"http://{lan_ip()}:{port}/", error="m").save(buf, kind="svg", scale=8, border=2,
-                                                                  dark="#000", light="#fff")
+        segno.make(display_url(), error="m").save(buf, kind="svg", scale=8, border=2, dark="#000", light="#fff")
         return Response(buf.getvalue(), media_type="image/svg+xml")
+
+    # ---- doctors' ratings: evidence of acceptance, collected during the meeting ----
+
+    def read_feedback() -> list[dict]:
+        path = data_dir() / "feedback.jsonl"
+        if not path.exists():
+            return []
+        out = []
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                continue
+        return out
+
+    @app.post("/api/feedback")
+    async def feedback(body: FeedbackIn, request: Request) -> dict:
+        key = client_key(request)
+        if feedback_hits.blocked(key):
+            raise HTTPException(429, "Too many ratings from this device. Thank you!")
+        feedback_hits.add(key)
+        pipeline = state.get("pipeline")
+        writer = getattr(pipeline, "writer", None)
+        record = {"time": datetime.now().isoformat(timespec="seconds"),
+                  "session": Path(getattr(writer, "jsonl_path", "")).stem, **body.model_dump()}
+        record["mode"] = record["mode"] or getattr(pipeline, "mode", None)
+        record["name"], record["comment"] = record["name"].strip(), record["comment"].strip()
+        with (data_dir() / "feedback.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        # Also in the server log: on a web host the disk may be wiped by the next deploy, the log is kept.
+        log.info("FEEDBACK %s", json.dumps(record, ensure_ascii=False))
+        return {"ok": True}
+
+    @app.get("/api/feedback/summary")
+    async def feedback_summary(request: Request) -> dict:
+        require_control(request)
+        rows = read_feedback()
+
+        def avg(key: str) -> float | None:
+            vals = [r[key] for r in rows if isinstance(r.get(key), int)]
+            return round(sum(vals) / len(vals), 2) if vals else None
+
+        def count(key: str) -> dict:
+            out: dict = {}
+            for r in rows:
+                if r.get(key):
+                    out[r[key]] = out.get(r[key], 0) + 1
+            return out
+
+        return {"count": len(rows), "rating_avg": avg("rating"), "terms_avg": avg("terms"),
+                "rating_4plus": sum(1 for r in rows if (r.get("rating") or 0) >= 4),
+                "compare": count("compare"), "reuse": count("reuse"), "role": count("role"),
+                "comments": [{k: r.get(k) for k in ("time", "rating", "role", "name", "comment")}
+                             for r in rows if r.get("comment")][-20:]}
+
+    @app.get("/api/export/feedback.csv")
+    async def export_feedback(request: Request) -> Response:
+        require_control(request)
+        buf = io.StringIO()
+        w = csv.DictWriter(buf, fieldnames=FEEDBACK_FIELDS, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(read_feedback())
+        return Response("﻿" + buf.getvalue(), media_type="text/csv; charset=utf-8",  # BOM: Excel reads UTF-8
+                        headers={"Content-Disposition": 'attachment; filename="v2t_feedback.csv"'})
+
+    @app.get("/api/export/transcript")
+    async def export_transcript(request: Request, fmt: Literal["txt", "jsonl"] = "txt") -> Response:
+        require_control(request)
+        writer = getattr(state.get("pipeline"), "writer", None)
+        path = getattr(writer, "txt_path" if fmt == "txt" else "jsonl_path", None)
+        if path is None or not Path(path).exists():
+            raise HTTPException(404, "No transcript yet")
+        return PlainTextResponse(Path(path).read_text(encoding="utf-8"), headers={
+            "Content-Disposition": f'attachment; filename="{Path(path).name}"'})
+
+    # ---- meeting record: the whole day as text + AI summary, for doctors to read again ----
+
+    def reader_gate(request: Request, date_path: str = "") -> Response | None:
+        """None when the reader may see the records; otherwise the page to show instead."""
+        if not reader_code:
+            return None
+        given = request.query_params.get("code", "")
+        if given:
+            if failed_pins.blocked(client_key(request)):
+                return _page("Biên bản", "<h1>Sai mã quá nhiều lần</h1><p>Thử lại sau 10 phút.</p>", 429)
+            if hmac.compare_digest(given.encode(), reader_code.encode()):
+                resp = RedirectResponse(request.url.path, status_code=303)
+                resp.set_cookie("v2t_reader", reader_code, max_age=30 * 86400, httponly=True, samesite="lax",
+                                secure=request.url.scheme == "https")
+                return resp
+            failed_pins.add(client_key(request))
+        if hmac.compare_digest(request.cookies.get("v2t_reader", "").encode(), reader_code.encode()):
+            return None
+        wrong = "<p style='color:#dc2626'>Mã không đúng.</p>" if given else ""
+        return _page("Biên bản", f"""<h1>Nhập mã để đọc biên bản</h1><p>Mã do ban tổ chức gửi cho người tham dự.</p>
+            {wrong}<form method="get"><input name="code" type="password" autofocus aria-label="Mã đọc"> <button>Mở</button></form>""",
+                     401)
+
+    @app.get("/brief")
+    async def brief_list(request: Request) -> Response:
+        if (gate := reader_gate(request)) is not None:
+            return gate
+        files = sorted(data_dir().glob("brief_*.html"), reverse=True)
+        items = []
+        for f in files:
+            date = f.stem.removeprefix("brief_")
+            meta = data_dir() / f"brief_{date}.json"
+            title = ""
+            if meta.exists():
+                try:
+                    title = json.loads(meta.read_text(encoding="utf-8")).get("title", "")
+                except ValueError:
+                    pass
+            d = datetime.strptime(date, "%Y-%m-%d")
+            items.append(f"<a class='c' href='/brief/{date}'><b>{html.escape(title or 'Hội thảo')}</b>"
+                         f"<span>Ngày {d:%d/%m/%Y} · tóm tắt + toàn văn</span></a>")
+        body = "".join(items) or "<p>Chưa có biên bản nào. Ban tổ chức sẽ tạo sau buổi họp.</p>"
+        return _page("Biên bản hội thảo", f"<h1>Biên bản các buổi họp</h1>{body}")
+
+    @app.get("/brief/{date}")
+    async def brief_page(date: str, request: Request, download: bool = False) -> Response:
+        if not DATE_RE.match(date):
+            raise HTTPException(404)
+        if (gate := reader_gate(request)) is not None:
+            return gate
+        path = data_dir() / f"brief_{date}.html"
+        if not path.exists():
+            return _page("Biên bản", f"<h1>Chưa có biên bản ngày {html.escape(date)}</h1>", 404)
+        headers = {"Content-Disposition": f'attachment; filename="bien-ban-{date}.html"'} if download else {}
+        return FileResponse(path, media_type="text/html", headers=headers)
+
+    @app.get("/api/brief")
+    async def brief_status(request: Request) -> dict:
+        require_control(request)
+        return {**brief_job, "dates": available_dates(data_dir()),
+                "ready": sorted((f.stem.removeprefix("brief_") for f in data_dir().glob("brief_*.html")), reverse=True),
+                "reader_code": bool(reader_code)}
+
+    @app.post("/api/brief")
+    async def brief_make(request: Request, date: str = "", summary: bool = True, title: str = "",
+                         start: str = "", end: str = "") -> dict:
+        require_control(request)
+        date = date or datetime.now().strftime("%Y-%m-%d")
+        if not DATE_RE.match(date):
+            raise HTTPException(400, "Date must look like 2026-11-23")
+        if brief_job["running"]:
+            raise HTTPException(409, "A meeting record is already being made")
+        settings = getattr(state.get("pipeline"), "settings", None)
+        try:
+            found = settings is not None and load_day(data_dir(), date, start, end)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        if not found:
+            raise HTTPException(404, f"No transcript for {date}")
+
+        def progress(step: str, done: int, total: int) -> None:
+            brief_job.update(step=step, done=done, total=total)
+
+        async def job() -> None:
+            try:
+                _, s = await build_brief(settings, date, title[:200], summary, progress, start, end)
+                brief_job.update(step="Xong", cost_usd=round(s.cost_usd, 4) if s else 0.0)
+            except Exception as e:  # shown on the control page
+                log.exception("Meeting record for %s failed", date)
+                brief_job.update(step="Lỗi", error=str(e)[:300])
+            finally:
+                brief_job.update(running=False, finished_at=datetime.now().isoformat(timespec="seconds"))
+
+        brief_job.update(running=True, date=date, step="Đang đọc bản ghi", done=0, total=0, error="", cost_usd=0.0)
+        state["brief_task"] = asyncio.create_task(job())
+        return brief_job
+
+    @app.websocket("/ws/audio")
+    async def ws_audio(ws: WebSocket) -> None:
+        """Microphone audio from the control page (web deployment): 16 kHz mono 16-bit PCM, ~100 ms per message."""
+        origin = ws.headers.get("origin", "")
+        same_site = bool(origin) and urlsplit(origin).netloc == ws.headers.get("host", "")
+        if control_pin:
+            try:
+                check_pin(ws.query_params.get("pin"), client_key(ws))
+            except HTTPException as e:
+                await ws.close(code=4401 if e.status_code == 401 else 4429, reason=str(e.detail))
+                return
+            if origin and not same_site and origin.rstrip("/") not in allowed_origins:
+                await ws.close(code=4403, reason="This site may not send audio")
+                return
+        elif ((urlsplit(origin).hostname or "") if origin else "localhost") not in LOCAL_HOSTS or (
+                ws.client and ws.client.host not in LOCAL_HOSTS):
+            await ws.close(code=4403, reason="Control is only allowed from the computer running the app")
+            return
+        source = getattr(state.get("pipeline"), "source", None)
+        if source is None or not hasattr(source, "attach"):
+            await ws.close(code=4400, reason="This server records its own audio input. Start it with --browser")
+            return
+        await ws.accept()
+        sender = source.attach(ws.query_params.get("label", ""))
+        try:
+            while True:
+                msg = await ws.receive()
+                if msg.get("type") == "websocket.disconnect":
+                    break
+                if msg.get("bytes"):
+                    source.feed(sender, msg["bytes"])
+                if sender != source.sender_id:  # another browser took over the microphone
+                    await ws.close(code=4409, reason="Another browser is now sending audio")
+                    break
+        except WebSocketDisconnect:
+            pass
+        finally:
+            source.detach(sender)
 
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket) -> None:

@@ -106,6 +106,12 @@ class DeepgramStreamer:
         self._intentional_close = True
         await self._close_stream()  # run() reconnects with the new list
 
+    async def set_api_key(self, api_key: str) -> None:
+        """New Deepgram key while running: reconnect with it (about a second of audio is buffered meanwhile)."""
+        self.api_key = api_key
+        self._intentional_close = True
+        await self._close_stream()
+
     async def set_language(self, model: str, language: str, keyterms: list[str]) -> None:
         """Switch the speaker's language (e.g. English → Vietnamese): reconnect right away."""
         self.model, self.language, self.keyterms = model, language, keyterms

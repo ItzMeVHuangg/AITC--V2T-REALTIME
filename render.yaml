@@ -1,0 +1,41 @@
+# Render Blueprint for the realtime server (speech recognition + translation + WebSockets).
+# Render → New → Blueprint → choose this repository. Values marked `sync: false` are asked for at creation.
+# The pages themselves are also served here (same address); the Vercel site is a second front door.
+services:
+  - type: web
+    name: v2t-realtime
+    runtime: python
+    plan: free            # free sleeps after 15 min idle (first visit then takes ~1 min). Starter ($7/month) for meetings
+    # Free plan: the disk is wiped on every restart/deploy, so transcripts and meeting records vanish.
+    # To keep them on Starter, add a disk and point TRANSCRIPTS_DIR at it:
+    #   disk: {name: data, mountPath: /var/data, sizeGB: 1}     + env TRANSCRIPTS_DIR=/var/data/transcripts
+    region: singapore     # closest to Vietnam: lowest delay
+    branch: main
+    buildCommand: pip install -r requirements-server.txt
+    startCommand: python run.py --browser
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: CONTROL_PIN          # PIN for the control page: at least 6 digits, never share it in the video
+        sync: false
+      - key: ALLOWED_ORIGINS      # the Vercel address, e.g. https://v2t-realtime.vercel.app
+        sync: false
+      - key: PUBLIC_URL           # address in the QR code for doctors, e.g. https://v2t-realtime.vercel.app/
+        sync: false
+      - key: READER_CODE          # optional: code doctors type once to read meeting records at /brief
+        sync: false
+      - key: DEEPGRAM_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: TRANSLATOR
+        value: openai
+      - key: OPENAI_MODEL
+        value: gpt-6-luna
+      - key: OPENAI_REASONING_EFFORT
+        value: none
+      - key: VI_ASR
+        value: openai
+      - key: MEETING_TOPIC
+        value: Neurosurgery and neurology medical meeting (brain, spine, epilepsy, stroke) for Vietnamese doctors

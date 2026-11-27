@@ -37,6 +37,25 @@ def _path(name: str, default: str) -> Path:
     return p if p.is_absolute() else ROOT / p
 
 
+ENV_FILE = ROOT / ".env"
+
+
+def update_env_file(updates: dict[str, str], path: Path = ENV_FILE) -> bool:
+    """Write NAME=value lines into .env (replacing existing ones), so the next start uses them too.
+    Returns False when there is no .env (e.g. on a web host, where settings live in its dashboard)."""
+    if not path.exists():
+        return False
+    lines = path.read_text(encoding="utf-8").splitlines()
+    left = dict(updates)
+    for i, line in enumerate(lines):
+        name = line.split("=", 1)[0].strip()
+        if "=" in line and not line.lstrip().startswith("#") and name in left:
+            lines[i] = f"{name}={left.pop(name)}"
+    lines += [f"{k}={v}" for k, v in left.items()]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return True
+
+
 # Translation directions. "en-vi": a foreign speaker, Vietnamese text on screen.
 # "vi-en": a Vietnamese speaker, English text on screen. Switchable live on the control page.
 MODES = ("en-vi", "vi-en")

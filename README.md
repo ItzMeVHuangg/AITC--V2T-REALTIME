@@ -248,6 +248,37 @@ Costs on the control page are **estimates** based on list prices in [v2t/transla
 | Phones can't open the display page | Same Wi-Fi network? Allow Python through Windows Firewall when prompted |
 | Vietnamese shows as `???` in the console | Use Windows Terminal. The app already switches the console to UTF-8 |
 
+## 9b. Run it on the web (Render + Vercel)
+
+Vercel only hosts static pages and short functions: it cannot keep the realtime pipeline and its WebSockets running. So the **realtime server runs on Render** and **Vercel serves the pages** (display at `/`, control at `/control`), which connect to Render. The operator's browser sends the microphone; no software is installed at the venue.
+
+```
+operator's browser (/control, PIN) ──mic 16 kHz──► Render: python run.py --browser ──► doctors' phones / projector (/)
+```
+
+1. **Render** → New → Blueprint → this repository. Fill in `CONTROL_PIN` (6+ digits), `DEEPGRAM_API_KEY`, `OPENAI_API_KEY`; leave `ALLOWED_ORIGINS` and `PUBLIC_URL` for step 3. Note the address, e.g. `https://v2t-realtime.onrender.com`. Check `https://…onrender.com/health`.
+2. **Vercel** → Add New → Project → this repository. Framework preset: Other. Environment variable `V2T_API_URL` = the Render address. Deploy. Note the address, e.g. `https://v2t-realtime.vercel.app`.
+3. Back on Render, set `ALLOWED_ORIGINS=https://v2t-realtime.vercel.app` and `PUBLIC_URL=https://v2t-realtime.vercel.app/` (the QR code then points there), and redeploy.
+4. Open `https://…vercel.app/control`, type the PIN, press **Bật micro** and allow the microphone. Doctors scan the QR code from any network (4G or hospital Wi-Fi).
+
+Notes: the free Render plan sleeps after 15 minutes without visitors, and the first visit then takes about a minute. Open the control page early, or use the Starter plan ($7/month) for a real meeting. Render's disk is wiped at each deploy: press **Tải CSV** and **Tải transcript** after every session. Ratings are also written to the Render log (`FEEDBACK …` lines). Never show the PIN on screen in a recording.
+
+## 9b2. Meeting record, clearing screens, switching AI while running
+
+- **Meeting record for doctors:** control page → **Biên bản cuộc họp** → pick the day (and the meeting's start time, to leave out rehearsals) → **Tạo biên bản**. About 1–2 minutes and 500–1,500 VND for a 7-hour day. Doctors open it from **Biên bản các buổi họp** at the bottom of the display page (`/brief`): AI summary (overview, key points, one part per talk with a link into the full text), then the full text in Vietnamese with search, bilingual/English switches and print to PDF. **Tải file** gives one self-contained HTML file to send by Zalo or email. From the command line: `python run.py --brief 2026-11-23 --from 08:30`. Set `READER_CODE` to make readers type a code first.
+- **Xóa màn hình** clears every display (e.g. before the next session). The transcript files are not touched.
+- **Mô hình AI & API key:** change the translator (OpenAI / Claude / Gemini), the model or any API key while the meeting runs. One test sentence is translated first; if it fails, nothing changes. The context of the last sentences and the session's cost carry over, and a new Deepgram key reconnects in about a second. Tick **Lưu vào .env** to keep the change for the next start (only when running on your own computer; on Render, change the Environment page).
+
+## 9c. Evidence for reviewers
+
+| Script | What it produces |
+|---|---|
+| `python benchmark/meeting_stats.py 2026-11-23` | Hours translated, phrases, delay, error rate of a real meeting day, from its transcripts |
+| `python benchmark/compare_generic.py` | The same sentences through V2T, the same AI model without the medical layer, and Google Translate: term accuracy, side-by-side table, and a blind rating sheet for doctors (`blind_*.csv`, key in `blind_key_*.csv`) |
+| Control page → **Đánh giá của bác sĩ** | Ratings that doctors send from the display page (★ button): overall quality, terms, comparison with tools used before, would use again |
+
+Results go to `benchmark/results/` (not committed: they contain lecture text).
+
 ## 10. Project layout
 
 ```

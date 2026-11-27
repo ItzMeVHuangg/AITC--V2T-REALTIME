@@ -89,6 +89,13 @@ class Hub:
             seg.update(vi=vi, done=True, flags=flags, error=error)
         await self._broadcast({"type": "segment_done", "id": seg_id, "vi": vi, "flags": flags, "error": error})
 
+    async def reset(self) -> None:
+        """Empty every display page (and the history replayed to pages that connect later)."""
+        self._segments.clear()
+        self._interim = ""
+        self._draft = ""
+        await self._broadcast({"type": "reset"})
+
     async def status(self, status: dict) -> None:
         self._status = status
         await self._broadcast({"type": "status", **status})

@@ -138,6 +138,56 @@ class WavFileSource:
             await asyncio.gather(self._task, return_exceptions=True)
 
 
+class BrowserSource:
+    """Live audio sent by the control page's browser (getUserMedia) over a WebSocket.
+
+    Used when the app runs on a web server: the operator's laptop captures the microphone in the browser,
+    the page converts it to 16 kHz mono 16-bit PCM and sends ~100 ms chunks to /ws/audio.
+    Only one sender at a time; a newer one takes over.
+    """
+
+    SAMPLE_RATE = 16000
+    MAX_CHUNK_BYTES = SAMPLE_RATE * 2  # 1 s; anything bigger is not from our page
+
+    def __init__(self) -> None:
+        self.sample_rate = self.SAMPLE_RATE
+        self.channels = 1
+        self.name = "Browser microphone"
+        self._on_chunk: OnChunk | None = None
+        self.sender_id = 0  # increases with every new sender; 0 = nobody has connected yet
+        self.connected = False
+        self.device_label = ""
+        self.last_chunk_at = 0.0
+
+    async def start(self, on_chunk: OnChunk) -> None:
+        self._on_chunk = on_chunk
+
+    def attach(self, label: str = "") -> int:
+        """A browser starts sending. Returns its id; chunks from older senders are ignored."""
+        self.sender_id += 1
+        self.connected = True
+        self.device_label = label[:120]
+        log.info("Browser microphone connected: %s", self.device_label or "(no name)")
+        return self.sender_id
+
+    def detach(self, sender: int) -> None:
+        if sender == self.sender_id:
+            self.connected = False
+            log.info("Browser microphone disconnected")
+
+    def feed(self, sender: int, chunk: bytes) -> bool:
+        if sender != self.sender_id or not chunk or len(chunk) > self.MAX_CHUNK_BYTES or len(chunk) % 2:
+            return False
+        self.last_chunk_at = time.monotonic()
+        if self._on_chunk is not None:
+            self._on_chunk(chunk)
+        return True
+
+    async def stop(self) -> None:
+        self._on_chunk = None
+        self.connected = False
+
+
 def record_wav(path: Path, device: int | str | None = None, seconds: float | None = None) -> float:
     """Record from an input device to a 16-bit mono WAV until `seconds` pass or Ctrl+C. Returns duration."""
     import sounddevice as sd

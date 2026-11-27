@@ -1,0 +1,9 @@
+.venv
+tests
+transcripts
+logs
+screentesting
+benchmark
+*.wav
+*.mp4
+.env*

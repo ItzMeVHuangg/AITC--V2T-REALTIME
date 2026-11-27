@@ -1,165 +1,326 @@
 <!doctype html>
-<html lang="en">
+<html lang="vi">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>V2T Control</title>
+<title>Điều khiển · V2T</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230d9488'/%3E%3Cpath d='M8 13v6M12 10v12M16 7v18M20 11v10M24 14v4' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="config.js"></script>
 <style>
   :root {
-    --bg: #f6f8fa; --panel: #ffffff; --text: #1f2328; --muted: #656d76; --border: #d0d7de;
-    --accent: #0969da; --ok: #1a7f37; --warn: #9a6700; --bad: #cf222e; --meter-bg: #eaeef2;
+    --bg: #f5f7fb; --panel: #ffffff; --panel-2: #f0f3f8; --text: #0f172a; --muted: #5b6880; --faint: #94a0b4;
+    --line: #e2e7ef; --accent: #0d9488; --accent-ink: #fff; --accent-soft: rgba(13,148,136,.10);
+    --ok: #059669; --ok-soft: rgba(5,150,105,.10); --warn: #b45309; --warn-soft: rgba(217,119,6,.12);
+    --bad: #dc2626; --bad-soft: rgba(220,38,38,.10); --meter-bg: #e7ecf3; --star: #f59e0b;
+    --shadow: 0 1px 2px rgba(15,23,42,.04), 0 6px 24px rgba(15,23,42,.05);
   }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #0d1117; --panel: #161b22; --text: #e6edf3; --muted: #8b949e; --border: #30363d;
-      --accent: #58a6ff; --ok: #3fb950; --warn: #d29922; --bad: #f85149; --meter-bg: #21262d;
+    :root {
+      --bg: #0b1220; --panel: #111a2c; --panel-2: #0e1626; --text: #e8edf5; --muted: #93a1b8; --faint: #5d6b82;
+      --line: #1f2a40; --accent: #2dd4bf; --accent-ink: #042f2e; --accent-soft: rgba(45,212,191,.12);
+      --ok: #34d399; --ok-soft: rgba(52,211,153,.12); --warn: #fbbf24; --warn-soft: rgba(251,191,36,.12);
+      --bad: #f87171; --bad-soft: rgba(248,113,113,.12); --meter-bg: #1a2438; --shadow: none;
     }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-         font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; font-size: 15px; }
-  .wrap { max-width: 1000px; margin: 0 auto; padding: 20px 16px 40px; }
-  h1 { font-size: 1.3rem; margin: 0 0 4px; }
-  .sub { color: var(--muted); margin-bottom: 18px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
-  .card h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
-  .big { font-size: 1.6rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .small { color: var(--muted); font-size: 0.85rem; margin-top: 4px; word-break: break-word; }
-  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
-  .meter { height: 14px; background: var(--meter-bg); border-radius: 7px; overflow: hidden; margin-top: 8px; }
-  .meter > div { height: 100%; width: 0; background: var(--ok); transition: width .15s; }
-  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
-  button { font: inherit; padding: 10px 18px; border-radius: 8px; border: 1px solid var(--border);
-           background: var(--panel); color: var(--text); cursor: pointer; }
-  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-  button:disabled { opacity: .5; cursor: default; }
-  .qr { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
-  .qr img { width: 160px; height: 160px; background: #fff; border-radius: 8px; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 15px;
+         font-family: "Be Vietnam Pro", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  button, input, select { font: inherit; color: inherit; }
   a { color: var(--accent); }
-  #msg { min-height: 1.2em; color: var(--muted); }
-  .banner { margin: 6px 0 4px; padding: 16px 18px; border-radius: 10px; font-size: 1.25rem; font-weight: 600;
-            border: 2px solid currentColor; background: var(--panel); }
-  .banner.ready, .banner.listening { color: var(--ok); }
-  .banner.listening { animation: pulse 1.2s ease-in-out infinite; }
-  .banner.connecting, .banner.paused { color: var(--warn); }
-  .banner.error, .banner.offline { color: var(--bad); }
-  @keyframes pulse { 50% { opacity: .65; } }
-  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 0; }
-  .modes button { padding: 14px 16px; text-align: left; border-width: 2px; }
-  .modes button b { display: block; font-size: 1.25rem; letter-spacing: .02em; }
-  .modes button span { display: block; color: var(--muted); font-size: 0.85rem; margin-top: 2px; }
-  .modes button.active { border-color: var(--accent); background: var(--accent); color: #fff; }
-  .modes button.active span { color: #fff; opacity: .9; }
-  @media (max-width: 520px) { .modes { grid-template-columns: 1fr; } }
+  .top { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(10px);
+         border-bottom: 1px solid var(--line); }
+  .top .in { max-width: 1240px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; gap: 12px; }
+  .logo { width: 32px; height: 32px; border-radius: 9px; background: var(--accent); display: grid; place-items: center; flex: none; }
+  .logo svg { width: 18px; height: 18px; }
+  .top strong { font-size: 1rem; } .top small { color: var(--muted); font-size: .8rem; display: block; }
+  .spacer { flex: 1; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 18px 20px 48px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+  .col { display: grid; gap: 16px; min-width: 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; box-shadow: var(--shadow); min-width: 0; }
+  .card h2 { font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+  .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .card-head h2 { margin: 0; }
+  .big { font-size: 1.7rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .small { color: var(--muted); font-size: .84rem; margin-top: 4px; word-break: break-word; line-height: 1.45; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  .btn { padding: 10px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); cursor: pointer;
+         font-weight: 600; font-size: .9rem; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; color: var(--text);
+         transition: border-color .15s, background .15s; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  .btn.danger { background: var(--bad); color: #fff; border-color: transparent; }
+  .btn.sm { padding: 6px 11px; font-size: .82rem; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn svg { width: 16px; height: 16px; }
+
+  /* status banner */
+  .banner { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 16px; font-size: 1.15rem; font-weight: 600;
+            background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow); }
+  .banner .bdot { width: 14px; height: 14px; border-radius: 50%; background: currentColor; flex: none; }
+  .banner.ready, .banner.listening { color: var(--ok); background: var(--ok-soft); border-color: transparent; }
+  .banner.listening .bdot { animation: pulse 1.2s ease-in-out infinite; }
+  .banner.connecting, .banner.paused { color: var(--warn); background: var(--warn-soft); border-color: transparent; }
+  .banner.error, .banner.offline { color: var(--bad); background: var(--bad-soft); border-color: transparent; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .fallback { padding: 12px 16px; border-radius: 12px; background: var(--warn-soft); color: var(--warn); font-weight: 600; }
+
+  /* direction */
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .modes button { padding: 16px; text-align: left; border-radius: 14px; border: 2px solid var(--line); background: var(--panel-2); cursor: pointer; }
+  .modes button b { display: block; font-size: 1.35rem; letter-spacing: .02em; }
+  .modes button span { display: block; color: var(--muted); font-size: .85rem; margin-top: 3px; }
+  .modes button.active { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+  .modes button.active span { color: inherit; opacity: .85; }
   .modes.switching button { opacity: .6; }
   .modes button.flash { animation: flash .6s ease-out; }
-  @keyframes flash { 0% { box-shadow: 0 0 0 6px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
-  .hint { color: var(--muted); font-size: 0.85rem; margin-top: 6px; }
-  kbd { font: inherit; font-size: 0.8rem; padding: 1px 7px; border: 1px solid var(--border); border-bottom-width: 2px;
-        border-radius: 5px; background: var(--panel); color: var(--text); }
+  @keyframes flash { 0% { box-shadow: 0 0 0 6px var(--accent-soft); } 100% { box-shadow: 0 0 0 0 transparent; } }
+  @media (max-width: 520px) { .modes { grid-template-columns: 1fr; } }
+  .hint { color: var(--muted); font-size: .82rem; margin-top: 10px; }
+  kbd { font: inherit; font-size: .78rem; padding: 1px 7px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; background: var(--panel); }
+
+  /* microphone */
+  .mic-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .mic-row select { flex: 1; min-width: 200px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); }
+  .meter { height: 12px; background: var(--meter-bg); border-radius: 6px; overflow: hidden; margin-top: 12px; }
+  .meter > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--ok), var(--accent)); transition: width .12s; border-radius: 6px; }
+  .mic-state { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: .9rem; }
+  .mic-state i { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); }
+  .mic-state.on i { background: var(--bad); animation: pulse 1.2s infinite; }
+  label.check { display: inline-flex; gap: 6px; align-items: center; font-size: .84rem; color: var(--muted); cursor: pointer; }
+
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
   table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-  td { padding: 3px 0; } td:last-child { text-align: right; }
-  .credits { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 8px; }
-  .credit { border: 1px solid var(--border); border-radius: 8px; padding: 12px; min-width: 0; }
-  .credit .name { font-weight: 600; }
-  .credit .roles { color: var(--muted); font-size: 0.85rem; }
-  .credit .big { margin-top: 6px; font-size: 1.3rem; }
+  td { padding: 4px 0; } td:last-child { text-align: right; }
+  #msg { color: var(--muted); font-size: .85rem; min-height: 1.2em; }
+
+  /* feedback summary */
+  .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .kpi { background: var(--panel-2); border-radius: 12px; padding: 12px; }
+  .kpi .big { font-size: 1.45rem; }
+  .bars { margin-top: 12px; display: grid; gap: 6px; }
+  .bar { display: grid; grid-template-columns: 110px 1fr 34px; gap: 8px; align-items: center; font-size: .82rem; color: var(--muted); }
+  .bar .track { height: 8px; background: var(--meter-bg); border-radius: 4px; overflow: hidden; }
+  .bar .fill { height: 100%; background: var(--accent); border-radius: 4px; }
+  .bar b { text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+  .quotes { margin-top: 12px; display: grid; gap: 8px; max-height: 260px; overflow-y: auto; }
+  .quote { border-left: 3px solid var(--accent); padding: 6px 10px; background: var(--panel-2); border-radius: 0 10px 10px 0; font-size: .88rem; }
+  .quote small { display: block; color: var(--muted); font-size: .75rem; margin-top: 3px; }
+
+  .qr { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .qr img { width: 150px; height: 150px; background: #fff; border-radius: 12px; padding: 6px; border: 1px solid var(--line); }
+  .url { font-weight: 600; word-break: break-all; }
+
+  .credits { display: grid; gap: 10px; }
+  .credit { border: 1px solid var(--line); border-radius: 12px; padding: 12px; min-width: 0; background: var(--panel-2); }
+  .credit .name { font-weight: 600; } .credit .roles { color: var(--muted); font-size: .82rem; }
+  .credit .big { margin-top: 4px; font-size: 1.2rem; }
   .credit form { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
-  .credit input { font: inherit; width: 110px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border);
-                  background: var(--bg); color: var(--text); }
-  .credit form button { padding: 6px 12px; }
-  .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .card-head h2 { margin: 0; }
-  .card-head button { padding: 6px 12px; font-size: 0.85rem; }
-  .fallback { margin-top: 8px; padding: 10px 14px; border-radius: 8px; border: 2px solid var(--warn); color: var(--warn);
-              background: var(--panel); font-weight: 600; }
+  .credit input { width: 110px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+  .credit form button { padding: 6px 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; font-size: .82rem; }
+  details summary { cursor: pointer; color: var(--muted); font-size: .85rem; }
+  .form-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .form-row label, .keys label { display: flex; flex-direction: column; gap: 4px; font-size: .8rem; color: var(--muted); flex: 1; min-width: 120px; }
+  .form-row input, .form-row select, .keys input { padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font-size: .92rem; }
+  .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  @media (max-width: 560px) { .keys { grid-template-columns: 1fr; } }
+  .cur { color: var(--faint); font-weight: 400; }
+  .brief-list { display: grid; gap: 8px; margin-top: 10px; }
+  .brief-item { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; background: var(--panel-2); border-radius: 12px; }
+  .brief-item b { flex: 1; font-size: .9rem; }
+  @media (max-width: 600px) {
+    .top .in { padding: 8px 12px; gap: 8px; }
+    .top small, .top .btn-label { display: none; }
+    .top strong { font-size: .92rem; white-space: nowrap; }
+    .wrap { padding: 12px 12px 40px; }
+  }
+
+  /* PIN gate */
+  #gate { position: fixed; inset: 0; z-index: 20; background: var(--bg); display: grid; place-items: center; padding: 20px; }
+  #gate[hidden] { display: none; }
+  .gate-box { width: min(380px, 100%); text-align: center; }
+  .gate-box .logo { width: 52px; height: 52px; border-radius: 14px; margin: 0 auto 16px; }
+  .gate-box .logo svg { width: 28px; height: 28px; }
+  .gate-box h1 { font-size: 1.35rem; margin: 0 0 6px; }
+  .gate-box p { color: var(--muted); margin: 0 0 20px; font-size: .92rem; }
+  .gate-box input { width: 100%; text-align: center; font-size: 1.6rem; letter-spacing: .4em; padding: 12px; border-radius: 12px;
+                    border: 1px solid var(--line); background: var(--panel); margin-bottom: 12px; }
+  .gate-box input:focus { outline: 2px solid var(--accent); }
+  .gate-box .btn { width: 100%; justify-content: center; padding: 12px; }
+  #gateErr { color: var(--bad); min-height: 1.3em; font-size: .88rem; margin-top: 10px; }
 </style>
 </head>
 <body>
+<div id="gate" hidden>
+  <form class="gate-box" id="gateForm">
+    <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg></div>
+    <h1>Trang điều khiển V2T</h1>
+    <p id="gateLead">Nhập mã PIN của người điều phối để tiếp tục.</p>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" aria-label="Mã PIN" autofocus>
+    <button class="btn primary" type="submit">Mở khóa</button>
+    <div id="gateErr"></div>
+  </form>
+</div>
+
+<div class="top"><div class="in">
+  <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg></div>
+  <div><strong>V2T · Điều khiển phiên dịch</strong><small id="subtitle">Dành cho người điều phối</small></div>
+  <span class="spacer"></span>
+  <a class="btn sm" id="openDisplay" href="./" target="_blank" rel="noopener">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span class="btn-label">Mở màn hình bác sĩ</span></a>
+  <button class="btn sm" id="logout" hidden>Khóa</button>
+</div></div>
+
 <div class="wrap">
-  <h1>V2T-REALTIME control</h1>
-  <div class="sub">Operator page. Only works on the computer running the app.</div>
+  <div class="layout">
+    <div class="col">
+      <div id="banner" class="banner connecting"><span class="bdot"></span><span id="bannerText">Đang khởi động…</span></div>
+      <div id="fallback" class="fallback" hidden></div>
 
-  <div id="banner" class="banner connecting">⏳ Starting… / Đang khởi động…</div>
+      <div class="card" id="micCard" hidden>
+        <div class="card-head"><h2>Micro (từ trình duyệt này)</h2><span class="mic-state" id="micState"><i></i><span>Đang tắt</span></span></div>
+        <div class="mic-row">
+          <select id="micSelect" aria-label="Chọn micro"><option value="">Micro mặc định</option></select>
+          <button class="btn primary" id="micBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+            <span>Bật micro</span></button>
+        </div>
+        <div class="meter"><div id="micLevel"></div></div>
+        <div class="small" id="micInfo">Bấm "Bật micro", cho phép trình duyệt dùng micro. Âm thanh được gửi lên máy chủ để nhận dạng và dịch, không lưu file ghi âm.</div>
+        <div style="margin-top:8px"><label class="check"><input type="checkbox" id="micClean"> Lọc ồn của trình duyệt (bật nếu dùng micro laptop trong phòng ồn)</label></div>
+      </div>
 
-  <div id="fallback" class="fallback" hidden></div>
+      <div class="card">
+        <h2>Chiều dịch · diễn giả đang nói</h2>
+        <div class="modes" role="group" aria-label="Chiều dịch">
+          <button id="mode-en-vi" data-mode="en-vi" title="Diễn giả nói tiếng Anh; màn hình hiện tiếng Việt">
+            <b>EN → VI</b><span>Diễn giả nước ngoài · màn hình tiếng Việt</span></button>
+          <button id="mode-vi-en" data-mode="vi-en" title="Diễn giả nói tiếng Việt; màn hình hiện tiếng Anh">
+            <b>VI → EN</b><span>Diễn giả Việt Nam · màn hình tiếng Anh</span></button>
+        </div>
+        <div class="hint">Bấm <kbd>Space</kbd> để đổi chiều dịch khi đổi diễn giả (khi trang này đang được chọn).</div>
+      </div>
 
-  <div class="modes" role="group" aria-label="Translation direction">
-    <button id="mode-en-vi" data-mode="en-vi" title="Speaker talks English; screens show Vietnamese">
-      <b>EN → VI</b><span>Diễn giả nước ngoài · foreign speaker</span>
-    </button>
-    <button id="mode-vi-en" data-mode="vi-en" title="Speaker talks Vietnamese; screens show English">
-      <b>VI → EN</b><span>Diễn giả Việt Nam · Vietnamese speaker</span>
-    </button>
-  </div>
-  <div class="hint" id="hint">Press <kbd>Space</kbd> to switch direction · Bấm <kbd>Space</kbd> để đổi chiều dịch
-    (works while this page is the active window / khi trang này đang được chọn)</div>
+      <div class="card">
+        <h2>Điều khiển</h2>
+        <div class="actions">
+          <button class="btn primary" id="pause">Tạm dừng</button>
+          <button class="btn" id="english" title="Hiện/ẩn lời gốc của diễn giả dưới bản dịch, trên mọi màn hình">Bản gốc: hiện</button>
+          <button class="btn" id="style" title="Đoạn văn liền mạch hoặc mỗi câu một dòng">Bố cục: đoạn văn</button>
+          <button class="btn" id="reload" title="Đọc lại config/glossary.csv và keyterms.txt">Nạp lại thuật ngữ</button>
+          <button class="btn" id="resetDisplay" title="Xóa nội dung trên mọi màn hình bác sĩ (bản ghi vẫn được lưu)">Xóa màn hình</button>
+        </div>
+        <div id="msg" style="margin-top:10px"></div>
+      </div>
 
-  <div class="actions">
-    <button id="pause" class="primary">Pause</button>
-    <button id="reload">Reload glossary &amp; key terms</button>
-    <button id="english" title="Show or hide the speaker's original words under each translated line, on every display">Original: on</button>
-    <button id="style" title="Flowing paragraphs or one line per phrase">Layout: paragraphs</button>
-    <a href="/" target="_blank"><button>Open display page</button></a>
-    <span id="msg"></span>
-  </div>
-
-  <div class="grid">
-    <div class="card">
-      <h2>Speech recognition</h2>
-      <div class="big" id="asr">–</div>
-      <div class="small" id="asrDetail"></div>
-      <div class="meter"><div id="level"></div></div>
-      <div class="small" id="source"></div>
+      <div class="grid">
+        <div class="card">
+          <h2>Độ trễ: lời nói → màn hình</h2>
+          <div class="big" id="delay" title="Từ chữ đầu tiên của một câu được nói đến khi bản dịch hoàn tất, trung bình 20 câu gần nhất">–</div>
+          <div class="small" id="delayDetail"></div>
+          <div class="small" id="latency"></div>
+          <div class="small" id="queue"></div>
+        </div>
+        <div class="card">
+          <h2>Nhận dạng giọng nói</h2>
+          <div class="big" id="asr">–</div>
+          <div class="small" id="asrDetail"></div>
+          <div class="small" id="model"></div>
+          <div class="small" id="source"></div>
+        </div>
+        <div class="card">
+          <h2>Kiểm tra thuật ngữ</h2>
+          <div class="big" id="flagged">0</div>
+          <div class="small">câu thiếu thuật ngữ trong bảng thuật ngữ</div>
+          <div class="small" id="errors"></div>
+        </div>
+        <div class="card">
+          <h2>Chi phí phiên này (ước tính)</h2>
+          <div class="big" id="vnd">0 ₫</div>
+          <table class="small">
+            <tr><td>Nhận dạng giọng nói</td><td id="costSpeech">$0</td></tr>
+            <tr><td>Dịch</td><td id="costTr">$0</td></tr>
+            <tr><td>Âm thanh đã gửi</td><td id="minutes">0 phút</td></tr>
+          </table>
+        </div>
+      </div>
     </div>
-    <div class="card">
-      <h2>Delay: speech → screen</h2>
-      <div class="big" id="delay" title="From the first word of a phrase being spoken until its translation is complete on screen, average of the last 20 phrases">–</div>
-      <div class="small" id="delayDetail"></div>
-      <div class="small" id="latency"></div>
-      <div class="small" id="model"></div>
-      <div class="small" id="queue"></div>
-    </div>
-    <div class="card">
-      <h2>Quality checks</h2>
-      <div class="big" id="flagged">0</div>
-      <div class="small">segments with a missing glossary term</div>
-      <div class="small" id="errors"></div>
-    </div>
-    <div class="card">
-      <h2>Estimated cost (this session)</h2>
-      <div class="big" id="vnd">0 ₫</div>
-      <table class="small">
-        <tr><td>Speech recognition</td><td id="costSpeech">$0</td></tr>
-        <tr><td>Translation</td><td id="costTr">$0</td></tr>
-        <tr><td>Audio sent</td><td id="minutes">0 min</td></tr>
-        <tr><td>Cached prompt tokens</td><td id="cache">0</td></tr>
-      </table>
-    </div>
-  </div>
 
-  <div class="card" style="margin-top:12px">
-    <div class="card-head">
-      <h2>API credit left / Số dư API</h2>
-      <button id="creditRefresh" title="Read the Deepgram balance again now">Refresh balances</button>
-    </div>
-    <div class="credits" id="credits"><div class="small">Loading…</div></div>
-    <div class="small">Only Deepgram reports its balance to the app. For the others, type the balance shown on the
-      billing page (USD) and press Save: the app subtracts its estimated spending from then on.
-      Hours left = what is left ÷ this session's spending rate. /
-      Chỉ Deepgram cho đọc số dư tự động; các key khác nhập số dư (USD) từ trang billing rồi bấm Save.</div>
-  </div>
+    <div class="col">
+      <div class="card">
+        <h2>Cho bác sĩ: quét mã để xem bản dịch</h2>
+        <div class="qr">
+          <img id="qr" alt="Mã QR của màn hình bản dịch">
+          <div style="min-width:0;flex:1">
+            <div class="url" id="url">…</div>
+            <div class="small" id="urlNote"></div>
+            <div class="small" id="clients"></div>
+            <div class="small" id="uptime"></div>
+            <div style="margin-top:10px"><button class="btn sm" id="copyUrl">Sao chép link</button></div>
+          </div>
+        </div>
+      </div>
 
-  <div class="card" style="margin-top:12px">
-    <h2>For doctors: open on a phone or the projector</h2>
-    <div class="qr">
-      <img src="/api/qr.svg" alt="QR code for the display page">
-      <div>
-        <div class="big" id="url" style="font-size:1.2rem">…</div>
-        <div class="small">Phones must be on the same Wi-Fi network as this computer.</div>
-        <div class="small" id="clients"></div>
-        <div class="small" id="uptime"></div>
+      <div class="card">
+        <div class="card-head"><h2>Đánh giá của bác sĩ</h2>
+          <div class="actions"><button class="btn sm" id="dlCsv">Tải CSV</button><button class="btn sm" id="dlTxt">Tải transcript</button></div></div>
+        <div class="kpis">
+          <div class="kpi"><div class="small" style="margin:0">Lượt đánh giá</div><div class="big" id="fbCount">0</div></div>
+          <div class="kpi"><div class="small" style="margin:0">Điểm trung bình</div><div class="big" id="fbAvg">–</div></div>
+          <div class="kpi"><div class="small" style="margin:0">Hài lòng (4–5★)</div><div class="big" id="fbPct">–</div></div>
+        </div>
+        <div class="small" id="fbTerms"></div>
+        <div class="bars" id="fbCompare"></div>
+        <div class="quotes" id="fbQuotes"></div>
+        <div class="small" id="fbNote">Bác sĩ bấm nút "Đánh giá" trên màn hình bản dịch. Tải CSV sau mỗi buổi để lưu làm minh chứng.</div>
+      </div>
+
+      <div class="card" id="briefCard">
+        <h2>Biên bản cuộc họp</h2>
+        <div class="small" style="margin:0 0 10px">Toàn văn song ngữ + tóm tắt bằng AI theo từng phần, để bác sĩ đọc lại. Mất khoảng 1–2 phút cho một ngày họp.</div>
+        <div class="form-row">
+          <label>Ngày<input type="date" id="briefDate"></label>
+          <label>Từ<input type="time" id="briefFrom"></label>
+          <label>Đến<input type="time" id="briefTo"></label>
+        </div>
+        <label class="check" style="margin-top:8px"><input type="checkbox" id="briefAi" checked> Tóm tắt bằng AI (khoảng 500–1.500 ₫/ngày)</label>
+        <div class="actions" style="margin-top:10px"><button class="btn primary" id="briefMake">Tạo biên bản</button></div>
+        <div class="small" id="briefStatus"></div>
+        <div id="briefList" class="brief-list"></div>
+        <div class="small" id="briefNote"></div>
+      </div>
+
+      <div class="card">
+        <h2>Mô hình AI &amp; API key</h2>
+        <div class="small" style="margin:0 0 10px">Đổi ngay khi đang chạy, không cần khởi động lại. Hệ thống dịch thử một câu trước, nếu lỗi thì giữ cấu hình cũ.</div>
+        <div class="form-row">
+          <label>Dịch bằng<select id="aiProvider"><option value="openai">OpenAI</option><option value="claude">Claude (Anthropic)</option><option value="gemini">Gemini (Google)</option></select></label>
+          <label style="flex:2">Model<input id="aiModel" list="aiModels" autocomplete="off" spellcheck="false"><datalist id="aiModels"></datalist></label>
+        </div>
+        <div class="keys">
+          <label>Deepgram key <span class="cur" id="curDeepgram"></span><input type="password" id="keyDeepgram" autocomplete="off" placeholder="để trống = giữ key hiện tại"></label>
+          <label>OpenAI key <span class="cur" id="curOpenai"></span><input type="password" id="keyOpenai" autocomplete="off" placeholder="để trống = giữ key hiện tại"></label>
+          <label>Anthropic key <span class="cur" id="curAnthropic"></span><input type="password" id="keyAnthropic" autocomplete="off" placeholder="để trống = giữ key hiện tại"></label>
+          <label>Gemini key <span class="cur" id="curGemini"></span><input type="password" id="keyGemini" autocomplete="off" placeholder="để trống = giữ key hiện tại"></label>
+        </div>
+        <label class="check" id="aiSaveRow" style="margin-top:8px" hidden><input type="checkbox" id="aiSave"> Lưu vào .env để lần chạy sau dùng luôn</label>
+        <div class="actions" style="margin-top:10px"><button class="btn primary" id="aiApply">Kiểm tra &amp; áp dụng</button></div>
+        <div class="small" id="aiMsg"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Số dư API</h2><button class="btn sm" id="creditRefresh">Làm mới</button></div>
+        <div class="credits" id="credits"><div class="small">Đang tải…</div></div>
+        <details style="margin-top:10px"><summary>Cách tính</summary>
+          <div class="small">Chỉ Deepgram cho đọc số dư tự động. Với các key khác, nhập số dư (USD) từ trang billing rồi bấm Lưu: ứng dụng trừ dần chi phí ước tính từ đó. Số giờ còn lại = số dư ÷ tốc độ chi tiêu của phiên này.</div>
+        </details>
       </div>
     </div>
   </div>
@@ -168,120 +329,394 @@
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
-  let paused = false;
+  const API = (window.V2T_API || "").replace(/\/+$/, "");
+  const wsUrl = (path) => API ? API.replace(/^http/, "ws") + path
+                              : `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${path}`;
+  const session = { get: (k) => { try { return sessionStorage.getItem(k) || ""; } catch { return ""; } },
+                    set: (k, v) => { try { v ? sessionStorage.setItem(k, v) : sessionStorage.removeItem(k); } catch {} } };
+  let pin = session.get("v2t.pin");
+  let usesPin = false;
 
-  fetch("/api/display-url").then(r => r.json()).then(d => { $("url").textContent = d.url; });
-
-  async function post(path, label) {
-    $("msg").textContent = label + "…";
-    try {
-      const r = await fetch(path, { method: "POST" });
-      const d = await r.json();
-      $("msg").textContent = r.ok ? label + " ✓ " + (d.glossary !== undefined ? `(${d.glossary} glossary terms, ${d.keyterms} key terms)` : "") : "Failed: " + (d.detail || r.status);
-      return r.ok;
-    } catch (e) { $("msg").textContent = "Failed: " + e; return false; }
+  // ---- API helper: adds the PIN; a 401 brings the PIN screen back ----
+  async function api(path, opts = {}) {
+    const headers = { ...(opts.headers || {}) };
+    if (pin) headers["X-Control-Pin"] = pin;
+    const r = await fetch(API + path, { ...opts, headers });
+    if (r.status === 401) showGate("Mã PIN không đúng hoặc đã hết phiên.");
+    return r;
   }
-  $("pause").onclick = () => post(paused ? "/api/resume" : "/api/pause", paused ? "Resumed" : "Paused");
-  $("reload").onclick = () => post("/api/reload", "Reloaded");
-  let layout = "paragraph";
+
+  function showGate(err) {
+    $("gate").hidden = false; $("gateErr").textContent = err || ""; $("pin").value = ""; $("pin").focus();
+  }
+  $("gateForm").onsubmit = async (e) => {
+    e.preventDefault();
+    pin = $("pin").value.trim();
+    const r = await fetch(API + "/api/auth", { headers: { "X-Control-Pin": pin } }).catch(() => null);
+    if (r && r.ok) { session.set("v2t.pin", pin); $("gate").hidden = true; usesPin = true; $("logout").hidden = false; start(); }
+    else $("gateErr").textContent = !r ? "Không kết nối được máy chủ." : r.status === 429 ? "Sai quá nhiều lần. Thử lại sau 10 phút." : "Mã PIN không đúng.";
+  };
+  $("logout").onclick = () => { session.set("v2t.pin", ""); pin = ""; stopMic(); location.reload(); };
+
+  async function boot() {
+    let r;
+    try { r = await fetch(API + "/api/auth", { headers: pin ? { "X-Control-Pin": pin } : {} }); }
+    catch { setBanner("offline"); setTimeout(boot, 3000); return; }
+    if (r.status === 401) { session.set("v2t.pin", ""); pin = ""; showGate(); return; }
+    if (r.status === 403) { setBanner("error", "Mở trang này tại http://localhost:PORT/control trên máy chạy ứng dụng."); return; }
+    const d = await r.json().catch(() => ({}));
+    usesPin = Boolean(d.pin); $("logout").hidden = !usesPin;
+    start();
+  }
+
+  let started = false;
+  function start() {
+    if (started) return; started = true;
+    $("qr").src = API + "/api/qr.svg";
+    fetch(API + "/api/display-url").then((r) => r.json()).then((d) => {
+      $("url").textContent = d.url;
+      $("urlNote").textContent = d.public ? "Mở được từ bất kỳ mạng nào (4G, Wi-Fi bệnh viện)." : "Điện thoại phải dùng chung Wi-Fi với máy này.";
+    }).catch(() => {});
+    loadCredits(false); setInterval(() => loadCredits(false), 30000);
+    loadFeedback(); setInterval(loadFeedback, 15000);
+    loadAi(); loadBrief();
+    connect();
+  }
+  $("copyUrl").onclick = () => navigator.clipboard.writeText($("url").textContent).then(() => say("Đã sao chép link ✓"));
+
+  const say = (t) => { $("msg").textContent = t; };
+  async function post(path, label) {
+    say(label + "…");
+    try {
+      const r = await api(path, { method: "POST" });
+      const d = await r.json().catch(() => ({}));
+      say(r.ok ? label + " ✓ " + (d.glossary !== undefined ? `(${d.glossary} thuật ngữ, ${d.keyterms} từ khóa)` : "") : "Lỗi: " + (d.detail || r.status));
+      return r.ok;
+    } catch (e) { say("Lỗi: " + e); return false; }
+  }
+  let paused = false, layout = "paragraph", showEnglish = true;
+  $("pause").onclick = () => post(paused ? "/api/resume" : "/api/pause", paused ? "Đã tiếp tục" : "Đã tạm dừng");
+  $("reload").onclick = () => post("/api/reload", "Đã nạp lại");
   $("style").onclick = () => post(`/api/display-style/${layout === "paragraph" ? "lines" : "paragraph"}`,
-                                  layout === "paragraph" ? "Layout: lines" : "Layout: paragraphs");
-  let mode = "en-vi";
-  let switching = false;  // one switch at a time: speech recognition needs ~1 s to reconnect
+                                  layout === "paragraph" ? "Bố cục: từng dòng" : "Bố cục: đoạn văn");
+  $("english").onclick = () => post(`/api/show-english/${showEnglish ? "off" : "on"}`, showEnglish ? "Đã ẩn bản gốc" : "Đã hiện bản gốc");
+
+  // ---- translation direction ----
+  let mode = "en-vi", switching = false;
   async function switchMode(target) {
     if (switching || target === mode) return;
     switching = true;
     $("mode-" + target).parentElement.classList.add("switching");
-    const ok = await post(`/api/mode/${target}`, target === "vi-en" ? "Mode: VI → EN" : "Mode: EN → VI");
+    const ok = await post(`/api/mode/${target}`, target === "vi-en" ? "Chiều dịch: VI → EN" : "Chiều dịch: EN → VI");
     if (ok) {
-      mode = target;  // don't wait for the next status message, so a second press goes back
-      renderMode();
-      const b = $("mode-" + target);
-      b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash");
+      mode = target; renderMode();
+      const b = $("mode-" + target); b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash");
     }
     $("mode-" + target).parentElement.classList.remove("switching");
     switching = false;
   }
   function renderMode() {
     document.querySelectorAll(".modes button").forEach((b) => {
-      b.classList.toggle("active", b.dataset.mode === mode);
-      b.setAttribute("aria-pressed", b.dataset.mode === mode);
+      b.classList.toggle("active", b.dataset.mode === mode); b.setAttribute("aria-pressed", b.dataset.mode === mode);
     });
   }
-  document.querySelectorAll(".modes button").forEach((b) => {
-    b.onclick = () => switchMode(b.dataset.mode);
-  });
-  // Space switches direction. preventDefault on both keydown and keyup, otherwise Space would also
-  // "click" whichever button has focus (e.g. Pause after it was clicked) and scroll the page.
+  document.querySelectorAll(".modes button").forEach((b) => { b.onclick = () => switchMode(b.dataset.mode); });
+  // Space switches direction. preventDefault on keydown and keyup, otherwise Space also "clicks" the focused button.
   const isSpace = (e) => e.code === "Space" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey;
   const typing = (e) => e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
   document.addEventListener("keydown", (e) => {
-    if (!isSpace(e) || typing(e)) return;
+    if (!isSpace(e) || typing(e) || !$("gate").hidden) return;
     e.preventDefault();
-    if (!e.repeat) switchMode(mode === "en-vi" ? "vi-en" : "en-vi");  // holding Space: one switch only
+    if (!e.repeat) switchMode(mode === "en-vi" ? "vi-en" : "en-vi");
   });
   document.addEventListener("keyup", (e) => { if (isSpace(e) && !typing(e)) e.preventDefault(); });
-  let showEnglish = true;
-  $("english").onclick = () => post(`/api/show-english/${showEnglish ? "off" : "on"}`,
-                                    showEnglish ? "Original hidden" : "Original shown");
 
-  const fmtTime = (s) => `${Math.floor(s / 3600)}h ${String(Math.floor(s / 60) % 60).padStart(2, "0")}m`;
-
+  // ---- status ----
   const PHASES = {
-    connecting: "⏳ Connecting… wait a moment / Đang kết nối… chờ một chút",
-    ready: "✅ READY: start speaking / SẴN SÀNG: hãy bắt đầu nói",
-    listening: "🎙 Listening… / Đang nghe…",
-    paused: "⏸ Paused: press Resume to continue / Đã tạm dừng: bấm Resume để tiếp tục",
-    error: "⚠ Error / Lỗi: ",
+    connecting: "Đang kết nối nhận dạng giọng nói… chờ một chút",
+    ready: "SẴN SÀNG — diễn giả có thể bắt đầu nói",
+    listening: "Đang nghe và dịch…",
+    paused: "Đã tạm dừng — bấm Tiếp tục khi phiên sau bắt đầu",
+    error: "Lỗi: ",
+    offline: "Không kết nối được máy chủ — đang thử lại…",
+    nomic: "Chưa có âm thanh — bấm \"Bật micro\" bên dưới",
   };
   function setBanner(phase, detail) {
-    const b = $("banner");
-    b.className = "banner " + phase;
-    b.textContent = (PHASES[phase] || phase) + (phase === "error" ? (detail || "") : "");
+    $("banner").className = "banner " + (phase === "nomic" ? "connecting" : phase);
+    $("bannerText").textContent = (PHASES[phase] || phase) + (detail ? (phase === "error" ? "" : " · ") + detail : "");
   }
+  const fmtTime = (s) => `${Math.floor(s / 3600)} giờ ${String(Math.floor(s / 60) % 60).padStart(2, "0")} phút`;
+  const sec = (ms) => (ms / 1000).toFixed(1) + " s";
+  let browserMic = null;
 
   function render(s) {
-    setBanner(s.phase || (s.paused ? "paused" : s.asr_state === "connected" ? "ready" : "connecting"), s.asr_detail);
+    browserMic = s.browser_mic || null;
+    $("micCard").hidden = !browserMic;
+    let phase = s.phase || (s.paused ? "paused" : s.asr_state === "connected" ? "ready" : "connecting");
+    if (browserMic && !browserMic.connected && !s.paused && phase !== "error") phase = "nomic";
+    setBanner(phase, phase === "error" ? s.asr_detail : "");
+    if (browserMic && !micRunning) {
+      $("micInfo").textContent = browserMic.connected ? `Một trình duyệt khác đang gửi micro: ${browserMic.label || "không rõ tên"}.`
+        : "Bấm \"Bật micro\", cho phép trình duyệt dùng micro. Âm thanh được gửi lên máy chủ để nhận dạng và dịch, không lưu file ghi âm.";
+    }
     paused = s.paused;
-    $("pause").textContent = paused ? "Resume" : "Pause";
+    $("pause").textContent = paused ? "Tiếp tục" : "Tạm dừng";
     layout = s.display_style || "paragraph";
-    $("style").textContent = layout === "paragraph" ? "Layout: paragraphs" : "Layout: one line per phrase";
+    $("style").textContent = layout === "paragraph" ? "Bố cục: đoạn văn" : "Bố cục: từng dòng";
     if (!switching) { mode = s.mode || "en-vi"; renderMode(); }
     showEnglish = s.show_english !== false;
-    $("english").textContent = showEnglish ? "Original: on (bilingual)" : "Original: off (translation only)";
+    $("english").textContent = showEnglish ? "Bản gốc: hiện (song ngữ)" : "Bản gốc: ẩn (chỉ bản dịch)";
     const asr = $("asr");
-    asr.textContent = s.paused ? "paused" : s.asr_state;
+    const asrText = { connected: "đã kết nối", connecting: "đang kết nối", reconnecting: "đang kết nối lại", error: "lỗi", paused: "tạm dừng" };
+    asr.textContent = s.paused ? "tạm dừng" : (asrText[s.asr_state] || s.asr_state);
     asr.className = "big " + (s.paused ? "warn" : s.asr_state === "connected" ? "ok" : s.asr_state === "error" ? "bad" : "warn");
     $("asrDetail").textContent = s.asr_detail || "";
-    const pct = Math.max(0, Math.min(100, (s.level_db + 60) / 60 * 100));
-    $("level").style.width = pct + "%";
-    $("source").textContent = `Input: ${s.source}${s.dropped_audio_chunks ? ` · dropped audio chunks: ${s.dropped_audio_chunks}` : ""}`;
-    const sec = (ms) => (ms / 1000).toFixed(1) + " s";
+    $("source").textContent = `Nguồn: ${s.source}${s.dropped_audio_chunks ? ` · mất ${s.dropped_audio_chunks} gói âm thanh` : ""}`;
+    if (!micRunning) $("micLevel").style.width = Math.max(0, Math.min(100, (s.level_db + 60) / 60 * 100)) + "%";
     $("delay").textContent = s.avg_delay_ms != null ? sec(s.avg_delay_ms) : "–";
     $("delay").className = "big " + (s.avg_delay_ms == null ? "" : s.avg_delay_ms <= 5000 ? "ok" : s.avg_delay_ms <= 8000 ? "warn" : "bad");
-    $("delayDetail").textContent = s.max_delay_ms != null
-      ? `first word of a phrase → translation done · last 20 phrases, worst ${sec(s.max_delay_ms)}` : "";
-    $("latency").textContent = s.avg_latency_ms != null ? `Translation step alone: ${sec(s.avg_latency_ms)}` : "";
-    $("model").textContent = `${s.asr_model || ""} → ${s.model} · first word ${s.avg_first_token_ms != null ? (s.avg_first_token_ms / 1000).toFixed(2) + " s" : "–"} · ${s.segments} segments` + (s.drafts != null ? ` · ${s.drafts} live drafts` : "");
-    $("queue").textContent = s.queue ? `Waiting to translate: ${s.queue}` : "";
+    $("delayDetail").textContent = s.max_delay_ms != null ? `20 câu gần nhất · chậm nhất ${sec(s.max_delay_ms)}` : "Mục tiêu: dưới 5 giây";
+    $("latency").textContent = s.avg_latency_ms != null ? `Riêng bước dịch: ${sec(s.avg_latency_ms)}` : "";
+    $("model").textContent = `${s.asr_model || ""} → ${s.model} · ${s.segments} câu` + (s.drafts != null ? ` · ${s.drafts} bản nháp` : "");
+    $("queue").textContent = s.queue ? `Đang chờ dịch: ${s.queue}` : "";
     $("flagged").textContent = s.flagged;
-    $("errors").textContent = s.errors ? `Errors: ${s.errors} · last: ${s.last_error}` : "No errors";
+    $("errors").textContent = s.errors ? `Lỗi: ${s.errors} · gần nhất: ${s.last_error}` : "Không có lỗi";
     $("vnd").textContent = s.cost_vnd.toLocaleString("vi-VN") + " ₫";
     $("costSpeech").textContent = "$" + s.cost_usd.speech.toFixed(3);
     $("costTr").textContent = "$" + s.cost_usd.translation.toFixed(3);
-    $("minutes").textContent = s.audio_minutes + " min";
-    $("cache").textContent = s.tokens.cache_read.toLocaleString();
-    const fb = $("fallback");
-    fb.hidden = !s.vi_fallback;
-    if (s.vi_fallback) fb.textContent = `⚠ OpenAI ${s.vi_fallback}: Vietnamese speech now uses Deepgram (less accurate on terms) / ` +
-      `Key OpenAI lỗi: tiếng Việt đã chuyển sang Deepgram. Top up OpenAI and restart to switch back.`;
-    $("clients").textContent = `Pages open: ${s.clients}`;
-    $("uptime").textContent = `Running for ${fmtTime(s.uptime_s)} · glossary ${s.glossary_terms} · key terms ${s.keyterms}`;
+    $("minutes").textContent = s.audio_minutes + " phút";
+    $("fallback").hidden = !s.vi_fallback;
+    if (s.vi_fallback) $("fallback").textContent = `⚠ OpenAI ${s.vi_fallback}: tiếng Việt đã chuyển sang Deepgram (kém chính xác hơn với thuật ngữ). Nạp thêm tiền OpenAI rồi khởi động lại để dùng lại.`;
+    $("clients").textContent = `Đang mở: ${s.clients} màn hình`;
+    $("uptime").textContent = `Đã chạy ${fmtTime(s.uptime_s)} · ${s.glossary_terms} thuật ngữ · ${s.keyterms} từ khóa`;
   }
+
+  // ---- doctors' ratings ----
+  const COMPARE = [["much_better", "Tốt hơn nhiều"], ["better", "Tốt hơn"], ["same", "Tương đương"], ["worse", "Kém hơn"], ["never_used", "Chưa dùng"]];
+  async function loadFeedback() {
+    try {
+      const r = await api("/api/feedback/summary");
+      if (!r.ok) return;
+      const d = await r.json();
+      $("fbCount").textContent = d.count;
+      $("fbAvg").textContent = d.rating_avg != null ? d.rating_avg.toFixed(1) + "★" : "–";
+      $("fbPct").textContent = d.count ? Math.round(d.rating_4plus / d.count * 100) + "%" : "–";
+      const reuseN = Object.values(d.reuse).reduce((a, b) => a + b, 0);
+      $("fbTerms").textContent = (d.terms_avg != null ? `Thuật ngữ đúng: ${d.terms_avg.toFixed(1)}★` : "") +
+        (reuseN ? ` · Muốn dùng tiếp: ${d.reuse.yes || 0}/${reuseN}` : "");
+      const total = COMPARE.reduce((a, [k]) => a + (d.compare[k] || 0), 0);
+      $("fbCompare").innerHTML = total ? '<div class="small" style="margin:0 0 2px">So với công cụ trước đây</div>' : "";
+      if (total) for (const [k, label] of COMPARE) {
+        const n = d.compare[k] || 0, row = document.createElement("div");
+        row.className = "bar";
+        row.innerHTML = `<span></span><div class="track"><div class="fill" style="width:${n / total * 100}%"></div></div><b>${n}</b>`;
+        row.firstChild.textContent = label;
+        $("fbCompare").append(row);
+      }
+      $("fbQuotes").textContent = "";
+      for (const c of d.comments.slice().reverse()) {
+        const q = document.createElement("div"); q.className = "quote";
+        q.textContent = c.comment;
+        const meta = document.createElement("small");
+        meta.textContent = `${"★".repeat(c.rating || 0)} · ${c.name || "ẩn danh"} · ${(c.time || "").replace("T", " ").slice(0, 16)}`;
+        q.append(meta); $("fbQuotes").append(q);
+      }
+    } catch { /* offline: banner says so */ }
+  }
+  async function download(path, fallbackName) {
+    const r = await api(path);
+    if (!r.ok) { say(r.status === 404 ? "Chưa có dữ liệu để tải." : "Không tải được: " + r.status); return; }
+    const name = (r.headers.get("content-disposition") || "").match(/filename="([^"]+)"/)?.[1] || fallbackName;
+    const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  $("dlCsv").onclick = () => download("/api/export/feedback.csv", "v2t_feedback.csv");
+  $("dlTxt").onclick = () => download("/api/export/transcript?fmt=txt", "transcript.txt");
+
+  // ---- microphone from this browser (web deployment) ----
+  // Captured with an AudioWorklet, averaged down to 16 kHz mono 16-bit PCM, sent every 100 ms.
+  const WORKLET = `class V2TCapture extends AudioWorkletProcessor {
+    constructor() { super(); this.step = sampleRate / 16000; this.pos = 0; this.acc = 0; this.cnt = 0;
+                    this.out = new Int16Array(1600); this.n = 0; this.peak = 0; }
+    process(inputs) {
+      const ch = inputs[0] && inputs[0][0]; if (!ch) return true;
+      for (let i = 0; i < ch.length; i++) {
+        this.acc += ch[i]; this.cnt++; this.pos += 1;
+        if (this.pos >= this.step) {
+          this.pos -= this.step;
+          let v = this.acc / this.cnt; this.acc = 0; this.cnt = 0;
+          v = v > 1 ? 1 : v < -1 ? -1 : v;
+          const a = v < 0 ? -v : v; if (a > this.peak) this.peak = a;
+          this.out[this.n++] = v < 0 ? v * 0x8000 : v * 0x7fff;
+          if (this.n === this.out.length) {
+            this.port.postMessage({ pcm: this.out.buffer.slice(0), peak: this.peak }); this.n = 0; this.peak = 0;
+          }
+        }
+      }
+      return true;
+    }
+  }
+  registerProcessor("v2t-capture", V2TCapture);`;
+  let micRunning = false, micStream = null, audioCtx = null, micWs = null, wakeLock = null, micRetry = null;
+
+  async function listMics() {
+    try {
+      const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput");
+      const sel = $("micSelect"), keep = sel.value;
+      sel.innerHTML = '<option value="">Micro mặc định</option>';
+      devs.forEach((d, i) => { const o = document.createElement("option"); o.value = d.deviceId; o.textContent = d.label || `Micro ${i + 1}`; sel.append(o); });
+      sel.value = keep;
+    } catch {}
+  }
+  function micUi(on, text) {
+    micRunning = on;
+    $("micState").className = "mic-state" + (on ? " on" : "");
+    $("micState").lastChild.textContent = on ? "Đang gửi âm thanh" : "Đang tắt";
+    $("micBtn").className = "btn " + (on ? "danger" : "primary");
+    $("micBtn").lastElementChild.textContent = on ? "Tắt micro" : "Bật micro";
+    if (text) $("micInfo").textContent = text;
+    if (!on) $("micLevel").style.width = "0%";
+  }
+  function openMicSocket(label) {
+    const ws = new WebSocket(wsUrl(`/ws/audio?label=${encodeURIComponent(label)}` + (pin ? `&pin=${encodeURIComponent(pin)}` : "")));
+    ws.binaryType = "arraybuffer";
+    ws.onopen = () => micUi(true, `Đang gửi: ${label}. Giữ tab này mở trong suốt buổi họp.`);
+    ws.onclose = (e) => {
+      if (micWs !== ws || !micRunning) return;
+      if ([4400, 4401, 4403, 4409, 4429].includes(e.code)) { stopMic(); micUi(false, "Micro đã dừng: " + (e.reason || e.code)); return; }
+      $("micInfo").textContent = "Mất kết nối, đang nối lại…";
+      micRetry = setTimeout(() => { if (micRunning) micWs = openMicSocket(label); }, 1000);
+    };
+    return ws;
+  }
+  async function startMic() {
+    if (!navigator.mediaDevices?.getUserMedia) { micUi(false, "Trình duyệt không hỗ trợ micro (cần HTTPS hoặc localhost)."); return; }
+    const clean = $("micClean").checked;
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: {
+        deviceId: $("micSelect").value ? { exact: $("micSelect").value } : undefined,
+        channelCount: 1, echoCancellation: clean, noiseSuppression: clean, autoGainControl: true } });
+    } catch (e) { micUi(false, "Không mở được micro: " + (e.message || e.name)); return; }
+    await listMics();
+    const track = micStream.getAudioTracks()[0], label = track.label || "Micro";
+    audioCtx = new AudioContext();
+    await audioCtx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" })));
+    const node = new AudioWorkletNode(audioCtx, "v2t-capture");
+    audioCtx.createMediaStreamSource(micStream).connect(node);
+    node.port.onmessage = (e) => {
+      const db = 20 * Math.log10(Math.max(e.data.peak, 1e-5));
+      $("micLevel").style.width = Math.max(0, Math.min(100, (db + 60) / 60 * 100)) + "%";
+      if (micWs && micWs.readyState === 1) {
+        micWs.send(e.data.pcm);
+        if (micWs.bufferedAmount > 320000) $("micInfo").textContent = "Mạng chậm: âm thanh đang dồn lại, bản dịch có thể trễ hơn.";
+      }
+    };
+    micRunning = true;
+    micWs = openMicSocket(label);
+    try { wakeLock = await navigator.wakeLock?.request("screen"); } catch {}
+  }
+  function stopMic() {
+    micRunning = false; clearTimeout(micRetry);
+    if (micWs) { const w = micWs; micWs = null; w.close(); }
+    if (micStream) micStream.getTracks().forEach((t) => t.stop());
+    if (audioCtx) audioCtx.close();
+    micStream = audioCtx = null;
+    if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+    micUi(false);
+  }
+  $("micBtn").onclick = () => (micRunning ? stopMic() : startMic());
+  navigator.mediaDevices?.addEventListener?.("devicechange", listMics);
+  listMics();
+  window.addEventListener("beforeunload", (e) => { if (micRunning) { e.preventDefault(); e.returnValue = ""; } });
+
+  // ---- clear the doctors' screens ----
+  $("resetDisplay").onclick = () => {
+    if (confirm("Xóa nội dung trên mọi màn hình bác sĩ?\nBản ghi (transcript) vẫn được lưu đầy đủ.")) post("/api/reset-display", "Đã xóa màn hình");
+  };
+
+  // ---- AI provider, model and API keys, changed while running ----
+  let aiModels = {};
+  const KEY_FIELDS = { deepgram: "Deepgram", openai: "Openai", anthropic: "Anthropic", gemini: "Gemini" };
+  function renderAi(d) {
+    aiModels = d.models || {};
+    $("aiProvider").value = d.translator;
+    $("aiModel").value = d.model;
+    fillModels();
+    for (const [k, id] of Object.entries(KEY_FIELDS)) $("cur" + id).textContent = d.keys[k] ? `(đang dùng ${d.keys[k]})` : "(chưa có)";
+    $("aiSaveRow").hidden = !d.can_save;
+    $("aiApply").disabled = d.demo;
+    if (d.demo) $("aiMsg").textContent = "Chế độ demo không dùng API.";
+  }
+  function fillModels() {
+    $("aiModels").innerHTML = "";
+    for (const m of aiModels[$("aiProvider").value] || []) { const o = document.createElement("option"); o.value = m; $("aiModels").append(o); }
+  }
+  $("aiProvider").onchange = () => { fillModels(); $("aiModel").value = (aiModels[$("aiProvider").value] || [""])[0]; };
+  async function loadAi() {
+    try { const r = await api("/api/ai-config"); if (r.ok) renderAi(await r.json()); } catch {}
+  }
+  $("aiApply").onclick = async () => {
+    const keys = {};
+    for (const [k, id] of Object.entries(KEY_FIELDS)) { const v = $("key" + id).value.trim(); if (v) keys[k] = v; }
+    $("aiApply").disabled = true; $("aiMsg").className = "small"; $("aiMsg").textContent = "Đang dịch thử với cấu hình mới…";
+    try {
+      const r = await api("/api/ai-config", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ translator: $("aiProvider").value, model: $("aiModel").value.trim() || null, keys, save: $("aiSave").checked }) });
+      const d = await r.json();
+      if (!r.ok) { $("aiMsg").className = "small bad"; $("aiMsg").textContent = "Không áp dụng: " + (d.detail?.[0]?.msg || d.detail || r.status); }
+      else {
+        renderAi(d);
+        Object.values(KEY_FIELDS).forEach((id) => { $("key" + id).value = ""; });
+        $("aiMsg").className = "small ok";
+        $("aiMsg").textContent = `✓ Đang dùng ${d.translator} · ${d.model}` + (d.test?.sample ? ` · dịch thử: "${d.test.sample}" (${(d.test.latency_ms / 1000).toFixed(1)} s)` : "")
+          + (d.saved ? " · đã lưu vào .env" : "");
+      }
+    } catch (e) { $("aiMsg").className = "small bad"; $("aiMsg").textContent = "Lỗi: " + e; }
+    $("aiApply").disabled = false;
+  };
+
+  // ---- meeting record (full text + AI summary) ----
+  const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  $("briefDate").value = today();
+  const briefBase = () => (API || location.origin) + "/brief/";
+  let briefPoll = null;
+  function renderBrief(d) {
+    $("briefMake").disabled = d.running;
+    $("briefStatus").className = "small" + (d.error ? " bad" : "");
+    $("briefStatus").textContent = d.running ? `${d.step}${d.total ? ` ${d.done}/${d.total}` : ""}…`
+      : d.error ? "Lỗi: " + d.error : d.finished_at ? `Đã tạo biên bản ngày ${d.date}` + (d.cost_usd ? ` · chi phí ≈ ${Math.round(d.cost_usd * 26000).toLocaleString("vi-VN")} ₫` : "") : "";
+    $("briefList").textContent = "";
+    for (const date of d.ready || []) {
+      const row = document.createElement("div"); row.className = "brief-item";
+      const [y, m, dd] = date.split("-");
+      row.innerHTML = `<b></b><a class="btn sm" target="_blank" rel="noopener">Mở</a><button class="btn sm">Sao chép link</button><a class="btn sm">Tải file</a>`;
+      row.querySelector("b").textContent = `Ngày ${dd}/${m}/${y}`;
+      const [open, copy, dl] = [row.children[1], row.children[2], row.children[3]];
+      open.href = briefBase() + date; dl.href = briefBase() + date + "?download=1";
+      copy.onclick = () => navigator.clipboard.writeText(briefBase() + date).then(() => say("Đã sao chép link biên bản ✓"));
+      $("briefList").append(row);
+    }
+    $("briefNote").textContent = d.reader_code ? "Bác sĩ cần nhập mã đọc (READER_CODE) khi mở link lần đầu."
+      : "Ai có link đều đọc được. Đặt READER_CODE trên máy chủ nếu muốn yêu cầu mã.";
+    clearTimeout(briefPoll);
+    if (d.running) briefPoll = setTimeout(loadBrief, 1500);
+  }
+  async function loadBrief() {
+    try { const r = await api("/api/brief"); if (r.ok) renderBrief(await r.json()); } catch {}
+  }
+  $("briefMake").onclick = async () => {
+    const q = new URLSearchParams({ date: $("briefDate").value || today(), summary: $("briefAi").checked });
+    if ($("briefFrom").value) q.set("start", $("briefFrom").value);
+    if ($("briefTo").value) q.set("end", $("briefTo").value);
+    const r = await api("/api/brief?" + q, { method: "POST" });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { $("briefStatus").className = "small bad"; $("briefStatus").textContent = r.status === 404 ? "Không có bản ghi cho ngày/giờ này." : "Lỗi: " + (d.detail || r.status); return; }
+    loadBrief();
+  };
 
   // ---- API credit left ----
   const usd = (v) => (v < 0 ? "-$" : "$") + Math.abs(v).toFixed(2);
-  const ago = (sec) => sec < 60 ? "just now" : `${Math.round(sec / 60)} min ago`;
+  const ago = (s) => s < 60 ? "vừa xong" : `${Math.round(s / 60)} phút trước`;
   const creditRows = {};
   function creditRow(p) {
     if (creditRows[p.provider]) return creditRows[p.provider];
@@ -289,14 +724,14 @@
     el.className = "credit";
     el.innerHTML = `<div class="name"></div><div class="roles"></div><div class="big">–</div>
       <div class="small src"></div><div class="small rate"></div>
-      <form><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="balance $" aria-label="Balance in USD">
-        <button type="submit">Save</button><button type="button" class="clear">Clear</button>
-        <a target="_blank" rel="noopener">Billing page ↗</a></form>`;
+      <form><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="số dư $" aria-label="Số dư (USD)">
+        <button type="submit">Lưu</button><button type="button" class="clear">Xóa</button>
+        <a target="_blank" rel="noopener">Trang billing ↗</a></form>`;
     const input = el.querySelector("input");
     el.querySelector("form").onsubmit = (e) => {
       e.preventDefault();
       const v = parseFloat(input.value);
-      if (!isFinite(v) || v < 0) { $("msg").textContent = "Type the balance in US dollars, e.g. 12.50"; return; }
+      if (!isFinite(v) || v < 0) { say("Nhập số dư bằng USD, ví dụ 12.50"); return; }
       saveCredit(p.provider, v).then((ok) => { if (ok) { input.value = ""; input.blur(); } });
     };
     el.querySelector(".clear").onclick = () => saveCredit(p.provider, null);
@@ -304,60 +739,48 @@
     return (creditRows[p.provider] = el);
   }
   function renderCredits(d) {
-    if (!d.providers.length) { $("credits").innerHTML = '<div class="small">No paid API in use (demo mode).</div>'; return; }
+    if (!d.providers.length) { $("credits").innerHTML = '<div class="small">Không dùng API trả phí (chế độ demo).</div>'; return; }
     $("credits").querySelectorAll(":scope > .small").forEach((n) => n.remove());
     for (const p of d.providers) {
       const el = creditRow(p);
-      el.querySelector(".name").textContent = p.label + (p.key_set ? "" : " · key missing");
+      el.querySelector(".name").textContent = p.label + (p.key_set ? "" : " · thiếu key");
       el.querySelector(".name").className = "name" + (p.key_set ? "" : " bad");
       el.querySelector(".roles").textContent = p.roles.join(" · ");
       const big = el.querySelector(".big");
-      if (p.remaining_usd == null) {
-        big.textContent = "unknown"; big.className = "big";
-      } else {
+      if (p.remaining_usd == null) { big.textContent = "chưa rõ"; big.className = "big"; }
+      else {
         big.textContent = `${usd(p.remaining_usd)} ≈ ${Math.round(p.remaining_usd * d.usd_to_vnd).toLocaleString("vi-VN")} ₫`;
         const h = p.hours_left;
         big.className = "big " + (p.remaining_usd <= 0 || (h != null && h < 2) ? "bad"
           : (h != null && h < 7) || (h == null && p.remaining_usd < 1) ? "warn" : "ok");
       }
-      let src = p.source === "live" ? `Live from Deepgram · checked ${ago(p.checked_s_ago)}`
-        : p.source === "manual" ? `You entered ${usd(p.typed_usd)} · minus ${usd(p.spent_since_typed_usd)} spent since`
-        : p.note;
-      if (p.error) src += ` · balance not read: ${p.error}`;
+      let src = p.source === "live" ? `Đọc trực tiếp từ Deepgram · ${ago(p.checked_s_ago)}`
+        : p.source === "manual" ? `Đã nhập ${usd(p.typed_usd)} · trừ ${usd(p.spent_since_typed_usd)} đã dùng` : p.note;
+      if (p.error) src += ` · chưa đọc được: ${p.error}`;
       el.querySelector(".src").textContent = src;
-      el.querySelector(".src").className = "small src" + (p.error && p.source !== "manual" ? " warn" : "");
-      el.querySelector(".rate").textContent = `Spent this session ${usd(p.spent_usd)}` +
-        (p.rate_usd_per_hour ? ` · ~${usd(p.rate_usd_per_hour)}/h` : "") +
-        (p.hours_left != null ? ` · ≈ ${p.hours_left} h left at this rate` : "");
-      const link = el.querySelector("a");
-      link.href = p.billing_url; link.hidden = !p.billing_url;
+      el.querySelector(".rate").textContent = `Phiên này: ${usd(p.spent_usd)}` +
+        (p.rate_usd_per_hour ? ` · ~${usd(p.rate_usd_per_hour)}/giờ` : "") + (p.hours_left != null ? ` · còn ≈ ${p.hours_left} giờ` : "");
+      const link = el.querySelector("a"); link.href = p.billing_url; link.hidden = !p.billing_url;
       el.querySelector(".clear").hidden = p.source !== "manual";
     }
   }
   async function loadCredits(refresh) {
-    try {
-      const r = await fetch("/api/credits" + (refresh ? "?refresh=1" : ""));
-      if (r.ok) renderCredits(await r.json());
-    } catch (e) { /* server offline: the banner already says so */ }
+    try { const r = await api("/api/credits" + (refresh ? "?refresh=1" : "")); if (r.ok) renderCredits(await r.json()); } catch {}
   }
   async function saveCredit(provider, value) {
     try {
-      const r = await fetch(`/api/credits/${provider}`, { method: "POST", headers: { "Content-Type": "application/json" },
-                                                          body: JSON.stringify({ usd: value }) });
+      const r = await api(`/api/credits/${provider}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usd: value }) });
       const d = await r.json();
-      if (!r.ok) { $("msg").textContent = "Failed: " + (d.detail || r.status); return false; }
-      $("msg").textContent = value == null ? "Balance cleared ✓" : "Balance saved ✓";
-      renderCredits(d);
-      return true;
-    } catch (e) { $("msg").textContent = "Failed: " + e; return false; }
+      if (!r.ok) { say("Lỗi: " + (d.detail || r.status)); return false; }
+      say(value == null ? "Đã xóa số dư ✓" : "Đã lưu số dư ✓"); renderCredits(d); return true;
+    } catch (e) { say("Lỗi: " + e); return false; }
   }
   $("creditRefresh").onclick = () => loadCredits(true);
-  loadCredits(false);
-  setInterval(() => loadCredits(false), 30000);
 
+  // ---- live status over WebSocket ----
   let delay = 500;
   function connect() {
-    const ws = new WebSocket(`ws://${location.host}/ws`);
+    const ws = new WebSocket(wsUrl("/ws"));
     ws.onopen = () => { delay = 500; };
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data);
@@ -365,12 +788,12 @@
       else if (m.type === "snapshot" && m.status && m.status.model) render(m.status);
     };
     ws.onclose = () => {
-      $("asr").textContent = "server offline"; $("asr").className = "big bad";
-      const b = $("banner"); b.className = "banner offline"; b.textContent = "⛔ App not running / Ứng dụng chưa chạy: run  python run.py";
+      $("asr").textContent = "mất kết nối"; $("asr").className = "big bad";
+      setBanner("offline", API ? "" : "chạy  python run.py");
       setTimeout(connect, delay); delay = Math.min(delay * 2, 5000);
     };
   }
-  connect();
+  boot();
 })();
 </script>
 </body>

@@ -9,3 +9,6 @@ transcripts/
 logs/
 screentesting/
 *.mp4
+public/
+.vercel/
+benchmark/results/

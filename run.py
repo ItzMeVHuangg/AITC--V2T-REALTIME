@@ -4,6 +4,7 @@ Live use:
   python run.py --list-devices              # show audio inputs
   python run.py --device 3                  # live: capture from input device #3
   python run.py --demo                      # no API keys: scripted 5-minute talk, prepared translations
+  python run.py --browser                   # web: the control page's browser sends the microphone
 
 5-minute real-API measurement:
   python run.py --print-script > reading_script.txt   # the text to read aloud
@@ -13,6 +14,7 @@ Live use:
 Other:
   python run.py --wav talk.wav              # rehearsal: play a WAV file as if it were live
   python run.py --translate "Text to test"  # translate one sentence with Claude and exit
+  python run.py --brief 2026-11-23          # meeting record: AI summary + full text for doctors
   python run.py --report transcripts/session_X.jsonl --reference demo   # rebuild a report
 """
 
@@ -155,13 +157,35 @@ async def cmd_translate(settings: Settings, text: str) -> int:
     return 0
 
 
-def check_environment() -> bool:
+async def cmd_brief(settings: Settings, date: str, title: str, with_summary: bool, start: str = "",
+                    end: str = "") -> int:
+    from v2t.brief import build_brief
+
+    def progress(step: str, done: int, total: int) -> None:
+        print(f"\r  {step}: {done}/{total}   ", end="", flush=True)
+
+    try:
+        path, summary = await build_brief(settings, date, title, with_summary, progress, start, end)
+    except ValueError as e:
+        print(e)
+        return 1
+    print()
+    if summary is not None:
+        print(f"Summary: {len(summary.sections)} sections, {len(summary.takeaways)} key points"
+              f" · {summary.model} · ${summary.cost_usd:.3f} ≈ {summary.cost_usd * settings.usd_to_vnd:,.0f} VND")
+    print(f"Saved: {path}")
+    print("Doctors read it at  /brief  on the display server, or send them the file itself.")
+    return 0
+
+
+def check_environment(needs_device: bool = True) -> bool:
     """Stop with a clear message if run with a Python that lacks this project's packages."""
     missing = []
-    for module in ("sounddevice", "fastapi", "uvicorn", "websockets", "segno", "dotenv"):
+    modules = ("fastapi", "uvicorn", "websockets", "segno", "dotenv")
+    for module in (("sounddevice",) if needs_device else ()) + modules:
         try:
             __import__(module)
-        except ImportError:
+        except (ImportError, OSError):  # OSError: sounddevice without the PortAudio library
             missing.append(module)
     if not missing:
         return True
@@ -181,13 +205,16 @@ def check_environment() -> bool:
 
 def main() -> int:
     use_utf8_console()
-    if not check_environment():
+    if not check_environment(needs_device=not ({"--browser", "--demo"} & set(sys.argv))):
         return 3
     parser =argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     src = parser.add_mutually_exclusive_group()
     src.add_argument("--device", help="input device number or name (default: system default input)")
     src.add_argument("--wav", type=Path, help="play a 16-bit WAV file in real time instead of live audio")
     src.add_argument("--demo", action="store_true", help="scripted talk + prepared translations, no API keys")
+    src.add_argument("--browser", action="store_true",
+                     help="web deployment: the control page's browser sends the microphone (needs CONTROL_PIN"
+                          " unless the browser runs on this computer)")
     parser.add_argument("--loop", action="store_true", help="with --wav: repeat the file forever")
     parser.add_argument("--measure", action="store_true",
                         help="with --wav: stop when the file ends and write a measurement report")
@@ -200,6 +227,13 @@ def main() -> int:
     parser.add_argument("--report", type=Path, metavar="SESSION.jsonl", help="rebuild the report for a session")
     parser.add_argument("--print-script", action="store_true", help="print the 5-minute script to read aloud")
     parser.add_argument("--list-devices", action="store_true", help="list audio input devices and exit")
+    parser.add_argument("--brief", metavar="YYYY-MM-DD",
+                        help="meeting record of that day: AI summary + full text, as transcripts/brief_<date>.html")
+    parser.add_argument("--title", default="", help="with --brief: title of the meeting (default: from the summary)")
+    parser.add_argument("--no-summary", action="store_true", help="with --brief: full text only, no AI summary")
+    parser.add_argument("--from", dest="start", default="", metavar="HH:MM",
+                        help="with --brief: meeting start (leaves out rehearsals before it)")
+    parser.add_argument("--to", dest="end", default="", metavar="HH:MM", help="with --brief: meeting end")
     parser.add_argument("--translate", metavar="TEXT", help="translate one text and exit (direction: --mode)")
     parser.add_argument("--mode", choices=("en-vi", "vi-en"),
                         help="translation direction at start: en-vi = foreign speaker (default from .env MODE), "
@@ -209,7 +243,8 @@ def main() -> int:
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args()
 
-    runs_server = not (args.list_devices or args.print_script or args.record or args.report or args.translate)
+    runs_server = not (args.list_devices or args.print_script or args.record or args.report or args.translate
+                       or args.brief)
     setup_logging(args.verbose, to_file=runs_server)
     if runs_server:
         print("Starting V2T-REALTIME… wait for the line  'READY: speak now'  (a few seconds).")
@@ -234,6 +269,9 @@ def main() -> int:
         return cmd_report(settings, args.report, args.reference)
     if args.translate:
         return asyncio.run(cmd_translate(settings, args.translate))
+    if args.brief:
+        return asyncio.run(cmd_brief(settings, args.brief, args.title, not args.no_summary,
+                                     args.start, args.end))
     if args.measure and not args.wav:
         parser.error("--measure needs --wav FILE (record one with --record)")
 
@@ -251,9 +289,11 @@ def main() -> int:
         if settings.translator == "claude" and not os.getenv("ANTHROPIC_API_KEY"):
             print("Warning: ANTHROPIC_API_KEY is not set in .env; translation will fail unless another"
                   " Anthropic credential is configured. To test for free, set TRANSLATOR=gemini.")
-        from v2t.audio import DeviceSource, WavFileSource
+        from v2t.audio import BrowserSource, DeviceSource, WavFileSource
 
-        if args.wav:
+        if args.browser:
+            source = BrowserSource()
+        elif args.wav:
             source = WavFileSource(args.wav, loop=args.loop and not args.measure)
         else:
             source = DeviceSource(parse_device(args.device))
