@@ -77,8 +77,6 @@
               align-items: center; justify-content: center; gap: 7px; transition: background .15s, border-color .15s; }
   .icon-btn:hover { border-color: var(--accent); background: var(--accent-soft); }
   .icon-btn svg { width: 17px; height: 17px; }
-  .rate-btn { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); padding: 0 15px; }
-  .rate-btn:hover { background: var(--accent-deep); border-color: var(--accent-deep); }
 
   /* ---------- transcript ---------- */
   main { flex: 1; overflow-y: auto; padding: clamp(14px, 2.5vw, 32px) clamp(12px, 3vw, 40px) 28px; scroll-behavior: smooth; }
@@ -146,54 +144,11 @@
            border-top: 1px solid var(--line); }
   footer a { color: var(--accent); cursor: pointer; text-decoration: none; font-weight: 600; }
 
-  /* ---------- rating dialog ---------- */
-  dialog { border: 1px solid var(--line); border-radius: 20px; padding: 0; width: min(560px, calc(100vw - 24px));
-           background: var(--paper); color: var(--text); box-shadow: var(--shadow-lg); max-height: calc(100dvh - 24px); }
-  dialog::backdrop { background: rgba(11,19,36,.5); backdrop-filter: blur(3px); }
-  .dlg { padding: 24px 24px 20px; overflow-y: auto; }
-  .dlg h2 { margin: 0 0 4px; font-size: 1.3rem; letter-spacing: -.03em; }
-  .dlg .lead { margin: 0 0 16px; color: var(--muted); font-size: .9rem; }
-  .q { margin: 16px 0; }
-  .q > label, .q > .ql { display: block; font-weight: 700; font-size: .9rem; margin-bottom: 8px; }
-  .q .opt { font-weight: 400; color: var(--muted); font-size: .8rem; }
-  .stars { display: flex; gap: 4px; }
-  .stars button { background: none; border: 0; padding: 2px; cursor: pointer; line-height: 0; }
-  .stars svg { width: 34px; height: 34px; fill: transparent; stroke: var(--faint); stroke-width: 1.5; transition: transform .1s; }
-  .stars button.on svg { fill: var(--star); stroke: var(--star); }
-  .stars button:hover svg { transform: scale(1.12); }
-  .scale-hint { display: flex; justify-content: space-between; font-size: .75rem; color: var(--faint); max-width: 190px; margin-top: 2px; }
-  .pills { display: flex; flex-wrap: wrap; gap: 8px; }
-  .pills button { border: 1px solid var(--line); background: var(--paper); border-radius: 9px; padding: 8px 13px;
-                  font-size: .86rem; font-weight: 500; cursor: pointer; }
-  .pills button:hover { border-color: var(--accent); }
-  .pills button.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); font-weight: 700; }
-  .dlg input, .dlg textarea { width: 100%; font: inherit; font-size: .95rem; color: var(--text); background: var(--paper-2);
-                              border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; }
-  .dlg textarea { min-height: 78px; resize: vertical; }
-  .dlg input:focus, .dlg textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-  .consent { font-size: .75rem; color: var(--faint); margin-top: 6px; }
-  .dlg-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; align-items: center; }
-  .dlg-actions .err { color: var(--bad); font-size: .85rem; margin-right: auto; }
-  .btn { border-radius: 9px; padding: 11px 18px; font-weight: 700; font-size: .9rem; cursor: pointer; border: 1px solid var(--line); background: var(--paper); }
-  .btn:hover { background: var(--paper-2); }
-  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-  .btn.primary:hover { background: var(--accent-deep); }
-  .btn:disabled { opacity: .5; cursor: default; }
-  .thanks { text-align: center; padding: 34px 22px; }
-  .thanks .check { width: 60px; height: 60px; border-radius: 50%; background: var(--accent-soft); display: grid; place-items: center; margin: 0 auto 14px; }
-  .thanks .check svg { width: 30px; height: 30px; stroke: var(--accent); }
-
-  #nudge { position: fixed; left: 50%; bottom: 74px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
-           background: var(--paper); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-lg);
-           padding: 12px 14px; display: flex; gap: 12px; align-items: center; transition: .3s; z-index: 4; max-width: calc(100vw - 24px); }
-  #nudge.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
-  #nudge span { font-size: .9rem; }
-
   @media (max-width: 1000px) { .titles small, .vsep { display: none; } }
   @media (max-width: 760px) {
     :root { --vi-size: 1.4rem; }
     header .in { gap: 6px; padding: 8px 10px; }
-    .ctrl-link .label, .brand, .badge, header .s1, .tools .hide-sm, .rate-btn .label { display: none !important; }
+    .ctrl-link .label, .brand, .badge, header .s1, .tools .hide-sm { display: none !important; }
     .ctrl-link { padding: 0 9px; }
     .icon-btn, .ctrl-link { height: 36px; min-width: 36px; }
     .pair { font-size: .76rem; padding: 4px 8px 4px 4px; gap: 5px; }
@@ -228,10 +183,6 @@
     <button class="icon-btn" id="theme" title="Đổi nền sáng/tối" aria-label="Đổi nền sáng/tối">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg>
     </button>
-    <button class="icon-btn rate-btn" id="rate" title="Đánh giá bản dịch">
-      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>
-      <span class="label" id="rateLabel">Đánh giá</span>
-    </button>
   </div>
 </div></header>
 
@@ -248,59 +199,10 @@
 </main>
 <button id="jump">↓ Mới nhất</button>
 
-<div id="nudge" role="status">
-  <span id="nudgeText">Bản dịch có hữu ích không? Đánh giá trong 30 giây.</span>
-  <button class="btn primary" id="nudgeGo">Đánh giá</button>
-  <button class="icon-btn" id="nudgeClose" aria-label="Đóng">✕</button>
-</div>
-
 <footer>
   <span id="footnote">Bản dịch tự động bằng AI. Có thể có sai sót — đối chiếu với bản gốc bên dưới mỗi đoạn.</span>
-  <a id="footRate">Góp ý chất lượng bản dịch →</a>
   <a id="footBrief" target="_blank" rel="noopener">Biên bản các buổi họp →</a>
 </footer>
-
-<dialog id="dlg" aria-labelledby="fbTitle">
-  <form method="dialog" id="fbForm" class="dlg" novalidate>
-    <h2 id="fbTitle">Đánh giá bản dịch</h2>
-    <p class="lead" id="fbLead">Ý kiến của quý bác sĩ giúp chúng tôi cải thiện hệ thống. Mất khoảng 30 giây.</p>
-
-    <div class="q"><span class="ql" id="qRating">Chất lượng bản dịch nói chung</span>
-      <div class="stars" data-name="rating"></div>
-      <div class="scale-hint"><span id="hintLow">Rất kém</span><span id="hintHigh">Rất tốt</span></div></div>
-
-    <div class="q"><span class="ql" id="qTerms">Thuật ngữ chuyên môn được dịch đúng</span>
-      <div class="stars" data-name="terms"></div></div>
-
-    <div class="q"><span class="ql" id="qCompare">So với công cụ dịch / phiên dịch đã dùng trước đây</span>
-      <div class="pills" data-name="compare"></div></div>
-
-    <div class="q"><span class="ql" id="qReuse">Muốn dùng hệ thống này ở hội thảo sau?</span>
-      <div class="pills" data-name="reuse"></div></div>
-
-    <div class="q"><span class="ql" id="qRole">Bạn là</span>
-      <div class="pills" data-name="role"></div></div>
-
-    <div class="q"><label for="fbComment" id="qComment">Góp ý <span class="opt" id="optional">(không bắt buộc)</span></label>
-      <textarea id="fbComment" maxlength="1500" placeholder="Thuật ngữ nào dịch chưa đúng? Tốc độ, cỡ chữ…"></textarea></div>
-
-    <div class="q"><label for="fbName" id="qName">Họ tên, khoa <span class="opt" id="optional2">(không bắt buộc)</span></label>
-      <input id="fbName" maxlength="120" autocomplete="name" placeholder="VD: BS. Nguyễn Văn A — Ngoại thần kinh">
-      <div class="consent" id="consent">Nếu điền tên, quý bác sĩ đồng ý cho nhóm dự án trích dẫn ý kiến này trong báo cáo đánh giá.</div></div>
-
-    <div class="dlg-actions">
-      <span class="err" id="fbErr"></span>
-      <button type="button" class="btn" id="fbCancel">Để sau</button>
-      <button type="submit" class="btn primary" id="fbSend">Gửi đánh giá</button>
-    </div>
-  </form>
-  <div class="thanks" id="thanks" hidden>
-    <div class="check"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
-    <h2 id="thanksTitle" style="margin:0 0 6px">Cảm ơn quý bác sĩ!</h2>
-    <p class="lead" id="thanksText" style="margin:0 0 18px">Đánh giá đã được ghi nhận.</p>
-    <button class="btn primary" id="thanksClose">Tiếp tục xem</button>
-  </div>
-</dialog>
 
 <script>
 (() => {
@@ -330,21 +232,7 @@
       footBilingual: "Bản dịch tự động bằng AI. Có thể có sai sót — đối chiếu với tiếng Anh bên dưới mỗi đoạn.",
       footOnly: "Bản dịch tự động bằng AI. Có thể có sai sót.",
       checkTerm: "Kiểm tra thuật ngữ: ", notTranslated: "Chưa dịch được ({e}) — hiển thị bản gốc",
-      rate: "Đánh giá", footRate: "Góp ý chất lượng bản dịch →", footBrief: "Biên bản các buổi họp →",
-      nudge: "Bản dịch có hữu ích không? Đánh giá trong 30 giây.",
-      fbTitle: "Đánh giá bản dịch", fbLead: "Ý kiến của quý bác sĩ giúp chúng tôi cải thiện hệ thống. Mất khoảng 30 giây.",
-      qRating: "Chất lượng bản dịch nói chung", qTerms: "Thuật ngữ chuyên môn được dịch đúng",
-      hintLow: "Rất kém", hintHigh: "Rất tốt",
-      qCompare: "So với công cụ dịch / phiên dịch đã dùng trước đây", qReuse: "Muốn dùng hệ thống này ở hội thảo sau?",
-      qRole: "Bạn là", qComment: "Góp ý", qName: "Họ tên, khoa", optional: "(không bắt buộc)",
-      commentPh: "Thuật ngữ nào dịch chưa đúng? Tốc độ, cỡ chữ…", namePh: "VD: BS. Nguyễn Văn A — Ngoại thần kinh",
-      consent: "Nếu điền tên, quý bác sĩ đồng ý cho nhóm dự án trích dẫn ý kiến này trong báo cáo đánh giá.",
-      cancel: "Để sau", send: "Gửi đánh giá", sending: "Đang gửi…", needRating: "Vui lòng chọn số sao.",
-      sendFail: "Chưa gửi được, vui lòng thử lại.", thanksTitle: "Cảm ơn quý bác sĩ!",
-      thanksText: "Đánh giá đã được ghi nhận.", thanksClose: "Tiếp tục xem",
-      compare: [["much_better", "Tốt hơn nhiều"], ["better", "Tốt hơn"], ["same", "Tương đương"], ["worse", "Kém hơn"], ["never_used", "Chưa dùng"]],
-      reuse: [["yes", "Có"], ["maybe", "Có thể"], ["no", "Không"]],
-      role: [["doctor", "Bác sĩ"], ["nurse", "Điều dưỡng"], ["student", "Học viên"], ["guest", "Khách mời"], ["other", "Khác"]],
+      footBrief: "Biên bản các buổi họp →",
     },
     "vi-en": {
       lang: "en", heading: "Live translation", tagline: "AI medical interpreting · V2T",
@@ -360,21 +248,7 @@
       footBilingual: "Automatic AI translation. It may contain errors — compare with the Vietnamese under each paragraph.",
       footOnly: "Automatic AI translation. It may contain errors.",
       checkTerm: "Check term: ", notTranslated: "Not translated ({e}) — showing the original",
-      rate: "Rate", footRate: "Rate the translation →", footBrief: "Meeting records →",
-      nudge: "Is the translation helpful? Rate it in 30 seconds.",
-      fbTitle: "Rate the translation", fbLead: "Your opinion helps us improve the system. It takes about 30 seconds.",
-      qRating: "Overall translation quality", qTerms: "Medical terms translated correctly",
-      hintLow: "Very poor", hintHigh: "Excellent",
-      qCompare: "Compared with tools or interpreters you used before", qReuse: "Would you use it at the next meeting?",
-      qRole: "You are", qComment: "Comments", qName: "Name, department", optional: "(optional)",
-      commentPh: "Any term translated wrongly? Speed, text size…", namePh: "e.g. Dr. Jane Smith — Neurosurgery",
-      consent: "If you give your name, you agree that the project team may quote this comment in its evaluation report.",
-      cancel: "Later", send: "Send", sending: "Sending…", needRating: "Please choose a star rating.",
-      sendFail: "Could not send, please try again.", thanksTitle: "Thank you!",
-      thanksText: "Your rating has been recorded.", thanksClose: "Back to the translation",
-      compare: [["much_better", "Much better"], ["better", "Better"], ["same", "About the same"], ["worse", "Worse"], ["never_used", "Never used one"]],
-      reuse: [["yes", "Yes"], ["maybe", "Maybe"], ["no", "No"]],
-      role: [["doctor", "Doctor"], ["nurse", "Nurse"], ["student", "Trainee"], ["guest", "Guest"], ["other", "Other"]],
+      footBrief: "Meeting records →",
     },
   };
   let uiMode = "en-vi";
@@ -384,8 +258,8 @@
     uiMode = mode;
     document.documentElement.lang = ui("lang");
     document.title = ui("heading") + " · V2T";
-    for (const id of ["heading", "tagline", "jump", "footRate", "footBrief", "nudgeText"]) {
-      $(id).textContent = ui(id === "nudgeText" ? "nudge" : id);
+    for (const id of ["heading", "tagline", "jump", "footBrief"]) {
+      $(id).textContent = ui(id);
     }
     // Source language → translation, e.g. [EN] Tiếng Anh → [VI] Tiếng Việt
     const [src, dst] = [ui("src"), ui("dst")];
@@ -397,9 +271,7 @@
     $("dir").title = ui("pairTitle");
     $("ctrlLabel").textContent = ui("ctrl"); $("ctrlLink").title = ui("ctrlTitle");
     $("smaller").title = ui("smaller"); $("bigger").title = ui("bigger"); $("theme").title = ui("theme");
-    $("rateLabel").textContent = ui("rate"); $("nudgeGo").textContent = ui("rate");
     $("emptyHint").textContent = ui("emptyHint");
-    buildForm();
   }
 
   // ---- preferences (per viewer; optional) ----
@@ -563,7 +435,6 @@
     scrollDown();
   }
 
-  let lastPaused = false;
   function setStatus(st) {
     $("demo").style.display = st.demo ? "inline-block" : "none";
     if (st.display_style && st.display_style !== layout) { layout = st.display_style; rerender(); }
@@ -573,9 +444,6 @@
     }[st.phase] || ui("emptyReady");
     document.body.classList.toggle("hide-en", st.show_english === false);
     $("footnote").textContent = st.show_english === false ? ui("footOnly") : ui("footBilingual");
-    // A break (operator pressed Pause) after the reader has followed a while: good moment to ask.
-    if (st.paused && !lastPaused && data.size >= 15) maybeNudge(true);
-    lastPaused = Boolean(st.paused);
     const dot = $("dot"), label = $("state");
     dot.className = "dot";
     if (st.paused) { dot.classList.add("warn"); label.textContent = ui("paused"); return; }
@@ -620,81 +488,6 @@
     }
     scrollDown();
   }
-
-  // ---- doctors' rating ----
-  const STAR = '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>';
-  const answers = { rating: 0, terms: 0, compare: null, reuse: null, role: null };
-  function buildForm() {
-    const set = (id, key) => { $(id).textContent = ui(key); };
-    set("fbTitle", "fbTitle"); set("fbLead", "fbLead"); set("qRating", "qRating"); set("qTerms", "qTerms");
-    set("hintLow", "hintLow"); set("hintHigh", "hintHigh"); set("qCompare", "qCompare"); set("qReuse", "qReuse");
-    set("qRole", "qRole"); set("consent", "consent"); set("fbCancel", "cancel"); set("fbSend", "send");
-    set("thanksTitle", "thanksTitle"); set("thanksText", "thanksText"); set("thanksClose", "thanksClose");
-    $("qComment").firstChild.textContent = ui("qComment") + " "; $("optional").textContent = ui("optional");
-    $("qName").firstChild.textContent = ui("qName") + " "; $("optional2").textContent = ui("optional");
-    $("fbComment").placeholder = ui("commentPh"); $("fbName").placeholder = ui("namePh");
-    document.querySelectorAll(".stars").forEach((box) => {
-      const name = box.dataset.name;
-      box.textContent = "";
-      for (let i = 1; i <= 5; i++) {
-        const b = el("button"); b.type = "button"; b.innerHTML = STAR; b.setAttribute("aria-label", `${i}/5`);
-        b.onclick = () => { answers[name] = i; paintStars(box, i); };
-        box.append(b);
-      }
-      paintStars(box, answers[name]);
-    });
-    document.querySelectorAll(".pills").forEach((box) => {
-      const name = box.dataset.name;
-      box.textContent = "";
-      for (const [value, label] of ui(name)) {
-        const b = el("button", answers[name] === value ? "on" : "", label); b.type = "button";
-        b.onclick = () => {
-          answers[name] = answers[name] === value ? null : value;
-          box.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b && answers[name] === value));
-        };
-        box.append(b);
-      }
-    });
-  }
-  const paintStars = (box, n) => [...box.children].forEach((b, i) => b.classList.toggle("on", i < n));
-
-  const dlg = $("dlg");
-  function openRating() {
-    $("fbForm").hidden = false; $("thanks").hidden = true; $("fbErr").textContent = "";
-    hideNudge();
-    if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
-  }
-  const closeRating = () => { if (dlg.open) dlg.close(); };
-  $("rate").onclick = openRating; $("footRate").onclick = openRating;
-  $("fbCancel").onclick = closeRating; $("thanksClose").onclick = closeRating;
-  $("fbForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (!answers.rating) { $("fbErr").textContent = ui("needRating"); return; }
-    $("fbSend").disabled = true; $("fbSend").textContent = ui("sending"); $("fbErr").textContent = "";
-    try {
-      const r = await fetch(API + "/api/feedback", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...answers, terms: answers.terms || null, mode: uiMode,
-                               comment: $("fbComment").value.trim(), name: $("fbName").value.trim() }),
-      });
-      if (!r.ok && r.status !== 429) throw new Error(r.status);
-      store.set("v2t.rated", String(Date.now()));
-      $("fbForm").hidden = true; $("thanks").hidden = false;
-    } catch { $("fbErr").textContent = ui("sendFail"); }
-    $("fbSend").disabled = false; $("fbSend").textContent = ui("send");
-  });
-
-  // Gentle reminder: once, after 20 minutes of reading, or at the first break. Never after rating.
-  const nudge = $("nudge");
-  function hideNudge() { nudge.classList.remove("show"); }
-  function maybeNudge() {
-    if (store.get("v2t.rated", "") || store.get("v2t.nudged", "") === new Date().toDateString() || dlg.open) return;
-    store.set("v2t.nudged", new Date().toDateString());
-    nudge.classList.add("show");
-    setTimeout(hideNudge, 30000);
-  }
-  $("nudgeGo").onclick = openRating; $("nudgeClose").onclick = hideNudge;
-  setTimeout(() => { if (data.size >= 15) maybeNudge(); }, 20 * 60 * 1000);
 
   $("footBrief").href = (API || "") + "/brief";
   applyUiMode("en-vi");

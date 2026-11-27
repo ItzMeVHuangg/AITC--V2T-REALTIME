@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
-import csv
 import hmac
 import html
 import io
@@ -80,18 +79,6 @@ class CreditIn(BaseModel):
     usd: float | None = None  # balance shown on the provider's billing page; null clears it
 
 
-class FeedbackIn(BaseModel):
-    """A doctor's rating, sent from the display page (no login: doctors only scan a QR code)."""
-    rating: int = Field(ge=1, le=5)                      # overall quality of the translation
-    terms: int | None = Field(default=None, ge=1, le=5)  # medical terms translated correctly
-    compare: Literal["much_better", "better", "same", "worse", "never_used"] | None = None  # vs. tools used before
-    reuse: Literal["yes", "maybe", "no"] | None = None   # would use it at the next meeting
-    role: Literal["doctor", "nurse", "student", "guest", "other"] | None = None
-    name: str = Field(default="", max_length=120)        # optional, for a named endorsement
-    comment: str = Field(default="", max_length=1500)
-    mode: Literal["en-vi", "vi-en"] | None = None
-
-
 class TermIn(BaseModel):
     en: str = Field(max_length=200)
     vi: str = Field(max_length=200)
@@ -128,11 +115,8 @@ def decode_image(data_url: str) -> tuple[bytes, str]:
         raise ValueError("Image is not valid base64") from None
 
 
-FEEDBACK_FIELDS = ("time", "session", "mode", "rating", "terms", "compare", "reuse", "role", "name", "comment")
-
-
 class _Attempts:
-    """Sliding-window counter per client address (wrong PINs, repeated ratings)."""
+    """Sliding-window counter per client address (wrong PINs)."""
 
     def __init__(self, limit: int, window_s: float) -> None:
         self.limit, self.window_s = limit, window_s
@@ -181,7 +165,6 @@ def create_app(pipeline_factory, port: int, control_pin: str | None = None,
     hub = Hub()
     state: dict = {}
     failed_pins = _Attempts(limit=10, window_s=600)
-    feedback_hits = _Attempts(limit=8, window_s=600)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -371,7 +354,7 @@ def create_app(pipeline_factory, port: int, control_pin: str | None = None,
         require_control(request)
         glossary_path, _ = term_files()
         text = glossary_path.read_text(encoding="utf-8-sig") if glossary_path.exists() else "en,vi\n"
-        return Response("﻿" + text, media_type="text/csv; charset=utf-8",  # BOM: Excel reads UTF-8
+        return Response("\ufeff" + text, media_type="text/csv; charset=utf-8",  # BOM: Excel reads UTF-8
                         headers={"Content-Disposition": 'attachment; filename="glossary.csv"'})
 
     @app.post("/api/reset-display")
@@ -461,70 +444,6 @@ def create_app(pipeline_factory, port: int, control_pin: str | None = None,
         buf = io.BytesIO()
         segno.make(display_url(), error="m").save(buf, kind="svg", scale=8, border=2, dark="#000", light="#fff")
         return Response(buf.getvalue(), media_type="image/svg+xml")
-
-    # ---- doctors' ratings: evidence of acceptance, collected during the meeting ----
-
-    def read_feedback() -> list[dict]:
-        path = data_dir() / "feedback.jsonl"
-        if not path.exists():
-            return []
-        out = []
-        for line in path.read_text(encoding="utf-8").splitlines():
-            try:
-                out.append(json.loads(line))
-            except ValueError:
-                continue
-        return out
-
-    @app.post("/api/feedback")
-    async def feedback(body: FeedbackIn, request: Request) -> dict:
-        key = client_key(request)
-        if feedback_hits.blocked(key):
-            raise HTTPException(429, "Too many ratings from this device. Thank you!")
-        feedback_hits.add(key)
-        pipeline = state.get("pipeline")
-        writer = getattr(pipeline, "writer", None)
-        record = {"time": datetime.now().isoformat(timespec="seconds"),
-                  "session": Path(getattr(writer, "jsonl_path", "")).stem, **body.model_dump()}
-        record["mode"] = record["mode"] or getattr(pipeline, "mode", None)
-        record["name"], record["comment"] = record["name"].strip(), record["comment"].strip()
-        with (data_dir() / "feedback.jsonl").open("a", encoding="utf-8") as f:
-            f.write(json.dumps(record, ensure_ascii=False) + "\n")
-        # Also in the server log: on a web host the disk may be wiped by the next deploy, the log is kept.
-        log.info("FEEDBACK %s", json.dumps(record, ensure_ascii=False))
-        return {"ok": True}
-
-    @app.get("/api/feedback/summary")
-    async def feedback_summary(request: Request) -> dict:
-        require_control(request)
-        rows = read_feedback()
-
-        def avg(key: str) -> float | None:
-            vals = [r[key] for r in rows if isinstance(r.get(key), int)]
-            return round(sum(vals) / len(vals), 2) if vals else None
-
-        def count(key: str) -> dict:
-            out: dict = {}
-            for r in rows:
-                if r.get(key):
-                    out[r[key]] = out.get(r[key], 0) + 1
-            return out
-
-        return {"count": len(rows), "rating_avg": avg("rating"), "terms_avg": avg("terms"),
-                "rating_4plus": sum(1 for r in rows if (r.get("rating") or 0) >= 4),
-                "compare": count("compare"), "reuse": count("reuse"), "role": count("role"),
-                "comments": [{k: r.get(k) for k in ("time", "rating", "role", "name", "comment")}
-                             for r in rows if r.get("comment")][-20:]}
-
-    @app.get("/api/export/feedback.csv")
-    async def export_feedback(request: Request) -> Response:
-        require_control(request)
-        buf = io.StringIO()
-        w = csv.DictWriter(buf, fieldnames=FEEDBACK_FIELDS, extrasaction="ignore")
-        w.writeheader()
-        w.writerows(read_feedback())
-        return Response("﻿" + buf.getvalue(), media_type="text/csv; charset=utf-8",  # BOM: Excel reads UTF-8
-                        headers={"Content-Disposition": 'attachment; filename="v2t_feedback.csv"'})
 
     @app.get("/api/export/transcript")
     async def export_transcript(request: Request, fmt: Literal["txt", "jsonl"] = "txt") -> Response:

@@ -144,28 +144,3 @@ def test_local_mode_still_refuses_remote_microphone(tmp_path):
             with c.websocket_connect("/ws/audio", headers={"Origin": "https://evil.example"}) as ws:
                 ws.receive_text()
         assert e.value.code == 4403
-
-
-def test_feedback_is_saved_summarised_and_exported(tmp_path):
-    c, _ = _client(tmp_path)
-    with c:
-        r = c.post("/api/feedback", json={"rating": 5, "terms": 4, "compare": "much_better", "reuse": "yes",
-                                          "role": "doctor", "name": " BS. A ", "comment": "Dịch đúng thuật ngữ"})
-        assert r.status_code == 200
-        assert c.post("/api/feedback", json={"rating": 3, "role": "nurse"}).status_code == 200
-        assert c.post("/api/feedback", json={"rating": 9}).status_code == 422
-        assert c.get("/api/feedback/summary").status_code == 401  # doctors can rate, not read the results
-        s = c.get("/api/feedback/summary", headers={"X-Control-Pin": PIN}).json()
-        assert s["count"] == 2 and s["rating_avg"] == 4.0 and s["rating_4plus"] == 1
-        assert s["compare"] == {"much_better": 1} and s["reuse"] == {"yes": 1}
-        assert s["comments"][0]["name"] == "BS. A"
-        csv_text = c.get("/api/export/feedback.csv", headers={"X-Control-Pin": PIN}).text
-        assert "Dịch đúng thuật ngữ" in csv_text and csv_text.startswith("﻿")
-    assert (tmp_path / "feedback.jsonl").exists()
-
-
-def test_feedback_spam_is_limited(tmp_path):
-    c, _ = _client(tmp_path)
-    with c:
-        codes = [c.post("/api/feedback", json={"rating": 5}).status_code for _ in range(10)]
-        assert codes[:8] == [200] * 8 and codes[8:] == [429, 429]
