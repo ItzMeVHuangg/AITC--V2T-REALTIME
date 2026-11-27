@@ -161,26 +161,35 @@ class LLM:
         if p:
             self.cost_usd += (tokens_in * p[0] + tokens_out * p[1]) / 1_000_000
 
-    async def json(self, system: str, user: str, max_tokens: int = 4000) -> dict:
+    async def json(self, system: str, user: str, max_tokens: int = 4000,
+                   images: list[tuple[bytes, str]] | None = None) -> dict:
+        """images: optional (bytes, media type) pairs sent with the user message, e.g. a photo of the programme."""
         for attempt in range(3):
             try:
-                text = await self._complete(system, user, max_tokens)
+                text = await self._complete(system, user, max_tokens, images or [])
                 return _parse_json(text)
             except (ValueError, RuntimeError) as e:
                 if attempt == 2:
-                    raise RuntimeError(f"Summary request failed: {e}") from e
+                    raise RuntimeError(f"AI request failed: {e}") from e
                 await asyncio.sleep(2 * (attempt + 1))
         return {}
 
-    async def _complete(self, system: str, user: str, max_tokens: int) -> str:
+    async def _complete(self, system: str, user: str, max_tokens: int,
+                        images: list[tuple[bytes, str]] | None = None) -> str:
+        import base64
+
         import httpx2 as httpx
 
         s = self.settings
+        pics = [(base64.b64encode(data).decode(), mime) for data, mime in (images or [])]
         async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=10.0)) as http:
             if self.provider == "openai":
                 body = {"model": self.model, "max_completion_tokens": max_tokens,
                         "response_format": {"type": "json_object"},
-                        "messages": [{"role": "developer", "content": system}, {"role": "user", "content": user}]}
+                        "messages": [{"role": "developer", "content": system}, {"role": "user", "content": [
+                            {"type": "text", "text": user},
+                            *({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}}
+                              for b64, mime in pics)] if pics else user}]}
                 if s.openai_reasoning_effort:  # "none" for translation; reasoning would use up the token budget
                     body["reasoning_effort"] = s.openai_reasoning_effort
                 r = await http.post(OPENAI_URL, headers={"Authorization": f"Bearer {s.openai_api_key}"}, json=body)
@@ -196,7 +205,8 @@ class LLM:
             if self.provider == "gemini":
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
                 body = {"systemInstruction": {"parts": [{"text": system}]},
-                        "contents": [{"role": "user", "parts": [{"text": user}]}],
+                        "contents": [{"role": "user", "parts": [
+                            {"text": user}, *({"inlineData": {"mimeType": mime, "data": b64}} for b64, mime in pics)]}],
                         "generationConfig": {"maxOutputTokens": max_tokens, "responseMimeType": "application/json"}}
                 r = await http.post(url, params={"key": s.gemini_api_key}, json=body)
                 if r.status_code != 200:
@@ -208,8 +218,10 @@ class LLM:
         import anthropic
 
         client = anthropic.AsyncAnthropic(max_retries=2)
+        content = [*({"type": "image", "source": {"type": "base64", "media_type": mime, "data": b64}}
+                     for b64, mime in pics), {"type": "text", "text": user}] if pics else user
         msg = await client.messages.create(model=self.model, max_tokens=max_tokens, system=system,
-                                           messages=[{"role": "user", "content": user}])
+                                           messages=[{"role": "user", "content": content}])
         self._add_cost(msg.usage.input_tokens, msg.usage.output_tokens)
         return "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
 

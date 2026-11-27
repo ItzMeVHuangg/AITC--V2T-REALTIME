@@ -209,6 +209,54 @@
   .brief-item { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 12px; }
   .brief-item b { flex: 1; font-size: .9rem; }
 
+  /* ---------- terms for the meeting ---------- */
+  textarea { width: 100%; font: inherit; font-size: .9rem; color: var(--text); background: var(--panel-2); border: 1px solid var(--line);
+             border-radius: 9px; padding: 10px 12px; resize: vertical; min-height: 120px; line-height: 1.5; }
+  textarea:focus, .rv input[type=text]:focus, #termSearch:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .src-pane { margin-top: 14px; }
+  .drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center;
+          padding: 26px 16px; border: 2px dashed var(--line); border-radius: 12px; background: var(--panel-2); cursor: pointer;
+          color: var(--muted); font-size: .88rem; transition: border-color .15s, background .15s; }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .drop svg { width: 28px; height: 28px; }
+  .drop b { color: var(--text); }
+  .drop input { display: none; }
+  .thumbs { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+  .thumb { position: relative; width: 96px; height: 96px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb button { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 50%; border: 0;
+                  background: rgba(20,43,81,.75); color: #fff; cursor: pointer; font-size: .75rem; line-height: 1; }
+  .hint-s { color: var(--faint); font-size: .78rem; margin-top: 8px; }
+  .rv-wrap { overflow-x: auto; margin: 0 -4px; }
+  table.rv { border-collapse: separate; border-spacing: 0 6px; width: 100%; min-width: 520px; }
+  .rv th { text-align: left; font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; padding: 0 4px; }
+  .rv td { padding: 0 4px; vertical-align: middle; text-align: left; }
+  .rv td.ck { width: 28px; }
+  .rv td.st { width: 92px; }
+  .rv td.x { width: 34px; }
+  .rv input[type=text] { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); font-size: .88rem; }
+  .rv tr.off input[type=text] { opacity: .5; }
+  .rv input[type=checkbox], .chip input { accent-color: var(--accent); width: 16px; height: 16px; }
+  .tag { display: inline-block; font-size: .68rem; font-weight: 800; padding: 3px 7px; border-radius: 6px; white-space: nowrap; }
+  .tag.new { background: var(--ok-soft); color: var(--ok); }
+  .tag.have { background: var(--line-2); color: var(--muted); }
+  .icon-x { width: 30px; height: 30px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--faint); cursor: pointer; }
+  .icon-x:hover { border-color: var(--bad); color: var(--bad); background: var(--bad-soft); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line);
+          background: var(--panel-2); font-size: .84rem; cursor: pointer; }
+  .chip.have { color: var(--faint); }
+  pre.ocr { white-space: pre-wrap; font: inherit; font-size: .82rem; color: var(--muted); background: var(--panel-2); border: 1px solid var(--line-2);
+            border-radius: 10px; padding: 10px 12px; max-height: 220px; overflow: auto; margin: 8px 0 0; }
+  .sticky-act { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px;
+                padding-top: 14px; border-top: 1px solid var(--line-2); }
+  #termSearch { width: 100%; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel-2); font-size: .9rem; }
+  .glist { margin-top: 12px; max-height: 620px; overflow-y: auto; border: 1px solid var(--line-2); border-radius: 12px; }
+  .gitem { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 9px 12px; border-top: 1px solid var(--line-2); font-size: .85rem; }
+  .gitem:first-child { border-top: 0; }
+  .gitem span:first-child { color: var(--muted); }
+  .gitem span:last-child { font-weight: 600; }
+
   /* ---------- toast ---------- */
   #msg { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 14px); opacity: 0; pointer-events: none; z-index: 30;
          background: var(--text); color: var(--panel); padding: 11px 18px; border-radius: 12px; font-size: .88rem; font-weight: 600;
@@ -267,6 +315,7 @@
   </div>
   <nav class="tabs" aria-label="Mục">
     <a href="#live" data-tab="live"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg>Trực tiếp</a>
+    <a href="#terms" data-tab="terms"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h7M7.5 5v1.5c0 3-1.8 5.5-4 6.5M5.5 9.5c1 1.6 2.8 2.8 5 3.3"/><path d="M12 20l4.5-10 4.5 10M13.6 16.5h5.8"/></svg>Thuật ngữ</a>
     <a href="#feedback" data-tab="feedback"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>Đánh giá <span class="tab-n" id="tabFbN" hidden></span></a>
     <a href="#brief" data-tab="brief"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>Biên bản</a>
     <a href="#ai" data-tab="ai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Cài đặt AI</a>
@@ -323,8 +372,8 @@
                 <button type="button" data-style="paragraph">Đoạn văn</button><button type="button" data-style="lines">Từng dòng</button></div></div>
             <div class="ctl"><div><b>Phiên mới</b><span class="d">Xóa chữ trên mọi màn hình; bản ghi vẫn được lưu</span></div>
               <button class="btn sm ghost-bad" id="resetDisplay">Xóa màn hình</button></div>
-            <div class="ctl"><div><b>Bảng thuật ngữ</b><span class="d">Đọc lại config/glossary.csv và keyterms.txt</span></div>
-              <button class="btn sm" id="reload">Nạp lại</button></div>
+            <div class="ctl"><div><b>Bảng thuật ngữ</b><span class="d">Thêm thuật ngữ của hội nghị từ mô tả hoặc ảnh chương trình</span></div>
+              <div class="actions"><a class="btn sm" href="#terms">Thêm thuật ngữ</a><button class="btn sm" id="reload" title="Đọc lại config/glossary.csv và keyterms.txt">Nạp lại</button></div></div>
           </div>
         </div>
       </div>
@@ -362,6 +411,76 @@
           <div class="small" id="uptime"></div>
           <div class="small" id="model"></div>
           <div class="small" id="source"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =============== TERMS FOR THE MEETING =============== -->
+  <section class="view" id="view-terms" hidden>
+    <div class="layout">
+      <div class="col">
+        <div class="card">
+          <h2>Nạp thuật ngữ cho hội nghị</h2>
+          <p class="lead">AI đọc đoạn mô tả hoặc ảnh chương trình hội nghị và gợi ý danh sách thuật ngữ Anh – Việt.
+            Bác sĩ kiểm tra, sửa rồi mới thêm vào bảng; hệ thống dùng ngay cho cả nhận dạng giọng nói và bản dịch.</p>
+          <div class="seg" id="srcSeg" role="group" aria-label="Nguồn thuật ngữ">
+            <button type="button" data-src="text" class="on">Đoạn mô tả</button><button type="button" data-src="image">Ảnh chương trình</button><button type="button" data-src="manual">Nhập tay</button></div>
+
+          <div class="src-pane" id="pane-text">
+            <textarea id="termText" maxlength="20000" placeholder="Dán tên hội nghị, chương trình, tên bài nói, tóm tắt… Ví dụ: Epilepsy Surgery Symposium – Presurgical evaluation, SEEG planning strategy, cortical stimulation during SEEG, SEEG-guided radiofrequency thermocoagulation…"></textarea>
+          </div>
+          <div class="src-pane" id="pane-image" hidden>
+            <label class="drop" id="drop">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/></svg>
+              <span><b>Chọn ảnh</b> hoặc kéo thả vào đây</span>
+              <span>Chương trình, poster, slide · tối đa 4 ảnh · trên điện thoại có thể chụp trực tiếp</span>
+              <input type="file" id="termImg" accept="image/*" multiple></label>
+            <div class="thumbs" id="thumbs"></div>
+            <div class="hint-s">Có thể ghi thêm vài dòng mô tả ở tab "Đoạn mô tả": AI đọc cả hai.</div>
+          </div>
+          <div class="src-pane" id="pane-manual" hidden>
+            <textarea id="termManual" placeholder="Mỗi dòng một thuật ngữ:  English = Tiếng Việt&#10;focal cortical dysplasia = loạn sản vỏ não khu trú&#10;hemispherotomy = cắt rời bán cầu đại não"></textarea>
+            <div class="hint-s">Dùng dấu = hoặc phím Tab giữa tiếng Anh và tiếng Việt. Dùng | để ghi nhiều cách gọi: SEEG|stereo-EEG.</div>
+          </div>
+
+          <div class="actions" style="margin-top:14px">
+            <button class="btn primary" id="termGo">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>
+              <span id="termGoLabel">AI lấy thuật ngữ</span></button>
+          </div>
+          <div class="small" id="termMsg"></div>
+        </div>
+
+        <div class="card" id="reviewCard" hidden>
+          <div class="card-head"><div><h2>Kiểm tra trước khi thêm</h2>
+            <div class="small" style="margin:0">Bỏ chọn dòng sai, sửa bản tiếng Việt cho đúng cách bác sĩ Việt Nam dùng.</div></div>
+            <span class="small" id="rvCount" style="margin:0"></span></div>
+          <div class="rv-wrap"><table class="rv">
+            <thead><tr><th></th><th>English (diễn giả nói)</th><th>Tiếng Việt (dùng khi dịch)</th><th></th><th></th></tr></thead>
+            <tbody id="rvBody"></tbody></table></div>
+          <button class="btn sm" id="rvAddRow" style="margin-top:6px">+ Thêm dòng</button>
+          <div id="namesBox" hidden style="margin-top:18px">
+            <div class="eyebrow" style="margin-bottom:8px">Tên riêng: diễn giả, cơ sở, thiết bị, thuốc</div>
+            <div class="small" style="margin:-4px 0 10px">Không cần dịch; giúp nhận dạng giọng nói nghe đúng tên.</div>
+            <div class="chips" id="namesChips"></div>
+          </div>
+          <details id="ocrBox" hidden style="margin-top:16px"><summary class="small" style="cursor:pointer;margin:0">Chữ AI đọc được từ ảnh</summary><pre class="ocr" id="ocrText"></pre></details>
+          <div class="sticky-act">
+            <span class="small" style="margin:0">Thuật ngữ mới được ưu tiên đầu bảng cho hội nghị này.</span>
+            <div class="actions"><button class="btn" id="rvClear">Hủy</button>
+              <button class="btn primary" id="rvSave">Thêm vào bảng &amp; áp dụng</button></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col">
+        <div class="card">
+          <div class="card-head"><div><h2>Bảng thuật ngữ hiện tại</h2><div class="small" style="margin:0" id="gCount">…</div></div>
+            <button class="btn sm" id="gExport">Tải CSV</button></div>
+          <input id="termSearch" type="search" placeholder="Tìm thuật ngữ (Anh hoặc Việt)…" aria-label="Tìm thuật ngữ">
+          <div class="glist" id="gList"></div>
+          <div class="hint-s" id="gNote">Trên máy chủ web, thuật ngữ thêm mới có thể mất khi triển khai lại: tải CSV sau khi thêm để lưu vào mã nguồn.</div>
         </div>
       </div>
     </div>
@@ -484,7 +603,7 @@
   let usesPin = false;
 
   // ---- tabs (kept in the address, so a reload stays on the same tab) ----
-  const TABS = ["live", "feedback", "brief", "ai"];
+  const TABS = ["live", "terms", "feedback", "brief", "ai"];
   function showTab() {
     const tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "live";
     for (const t of TABS) $("view-" + t).hidden = t !== tab;
@@ -537,7 +656,7 @@
       $("urlNote").textContent = d.public ? "Mở được từ bất kỳ mạng nào (4G, Wi-Fi bệnh viện)." : "Điện thoại phải dùng chung Wi-Fi với máy này.";
     }).catch(() => {});
     loadFeedback(); setInterval(loadFeedback, 15000);
-    loadAi(); loadBrief();
+    loadAi(); loadBrief(); loadTerms();
     connect();
   }
   $("copyUrl").onclick = () => navigator.clipboard.writeText($("url").textContent).then(() => say("Đã sao chép link ✓"));
@@ -939,6 +1058,177 @@
       return line("en-vi", "EN→VI") + " · " + line("vi-en", "VI→EN");
     });
   };
+
+  // ---- terms for the meeting: AI suggests from a description or programme photos, a person checks, then add ----
+  let termSrc = "text", termImages = [], rvRows = [], rvNames = [], glossary = [];
+  const MAX_IMAGES = 4;
+  document.querySelectorAll("#srcSeg button").forEach((b) => {
+    b.onclick = () => {
+      termSrc = b.dataset.src;
+      document.querySelectorAll("#srcSeg button").forEach((x) => x.classList.toggle("on", x === b));
+      for (const s of ["text", "image", "manual"]) $("pane-" + s).hidden = s !== termSrc;
+      $("termGoLabel").textContent = termSrc === "manual" ? "Đưa vào danh sách kiểm tra" : "AI lấy thuật ngữ";
+    };
+  });
+  const termMsg = (t, cls = "") => { $("termMsg").className = "small " + cls; $("termMsg").textContent = t; };
+
+  // Photos are shrunk in the browser (longest side 1600 px, JPEG) so they upload fast on 4G.
+  function shrink(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = () => {
+        const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url); resolve(c.toDataURL("image/jpeg", 0.85));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Không đọc được ảnh " + file.name)); };
+      img.src = url;
+    });
+  }
+  async function addImages(files) {
+    for (const f of [...files].filter((f) => f.type.startsWith("image/"))) {
+      if (termImages.length >= MAX_IMAGES) { termMsg(`Tối đa ${MAX_IMAGES} ảnh.`, "warn"); break; }
+      try { termImages.push(await shrink(f)); } catch (e) { termMsg(e.message, "bad"); }
+    }
+    renderThumbs();
+  }
+  function renderThumbs() {
+    $("thumbs").textContent = "";
+    termImages.forEach((src, i) => {
+      const d = document.createElement("div"); d.className = "thumb";
+      d.innerHTML = '<img alt=""><button type="button" aria-label="Bỏ ảnh">✕</button>';
+      d.firstChild.src = src;
+      d.lastChild.onclick = () => { termImages.splice(i, 1); renderThumbs(); };
+      $("thumbs").append(d);
+    });
+  }
+  $("termImg").onchange = (e) => { addImages(e.target.files); e.target.value = ""; };
+  const drop = $("drop");
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); addImages(e.dataTransfer.files); });
+
+  const norm = (t) => (t || "").normalize("NFC").toLowerCase().trim();
+  const known = () => new Set(glossary.flatMap((g) => g.en.split("|").map(norm)));
+  function parseManual(text) {
+    return text.split(/\r?\n/).map((ln) => ln.split(/\t|\s=\s?|=/)).filter((p) => p.length >= 2)
+      .map(([en, ...vi]) => ({ en: en.trim(), vi: vi.join(" ").trim() })).filter((r) => r.en && r.vi);
+  }
+  function showReview(terms, names, ocr) {
+    const have = known();
+    for (const t of terms) {
+      if (rvRows.some((r) => norm(r.en) === norm(t.en))) continue;
+      const exists = t.exists ?? t.en.split("|").some((v) => have.has(norm(v)));
+      rvRows.push({ en: t.en, vi: t.vi, exists, on: !exists });
+    }
+    for (const n of names || []) {
+      if (!rvNames.some((x) => norm(x.name) === norm(n.name))) rvNames.push({ ...n, on: !n.exists });
+    }
+    $("ocrBox").hidden = !ocr; $("ocrText").textContent = ocr || "";
+    renderReview();
+    $("reviewCard").hidden = false;
+    $("reviewCard").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  function renderReview() {
+    const body = $("rvBody"); body.textContent = "";
+    rvRows.forEach((r, i) => {
+      const tr = document.createElement("tr"); tr.className = r.on ? "" : "off";
+      tr.innerHTML = '<td class="ck"><input type="checkbox" aria-label="Chọn"></td><td><input type="text" maxlength="120" aria-label="English"></td>'
+        + '<td><input type="text" maxlength="120" aria-label="Tiếng Việt"></td><td class="st"><span class="tag"></span></td>'
+        + '<td class="x"><button type="button" class="icon-x" aria-label="Xóa dòng">✕</button></td>';
+      const [ck, en, vi] = tr.querySelectorAll("input"), tag = tr.querySelector(".tag");
+      ck.checked = r.on; en.value = r.en; vi.value = r.vi;
+      tag.className = "tag " + (r.exists ? "have" : "new"); tag.textContent = r.exists ? "Đã có" : "Mới";
+      ck.onchange = () => { r.on = ck.checked; tr.className = r.on ? "" : "off"; countReview(); };
+      en.oninput = () => { r.en = en.value; }; vi.oninput = () => { r.vi = vi.value; };
+      tr.querySelector(".icon-x").onclick = () => { rvRows.splice(i, 1); renderReview(); };
+      body.append(tr);
+    });
+    $("namesBox").hidden = !rvNames.length;
+    $("namesChips").textContent = "";
+    for (const n of rvNames) {
+      const l = document.createElement("label"); l.className = "chip" + (n.exists ? " have" : "");
+      l.innerHTML = '<input type="checkbox"><span></span>';
+      l.firstChild.checked = n.on; l.lastChild.textContent = n.name + (n.exists ? " (đã có)" : "");
+      l.firstChild.onchange = (e) => { n.on = e.target.checked; countReview(); };
+      $("namesChips").append(l);
+    }
+    countReview();
+  }
+  function countReview() {
+    const t = rvRows.filter((r) => r.on && r.en.trim() && r.vi.trim()).length, n = rvNames.filter((x) => x.on).length;
+    $("rvCount").textContent = `${rvRows.length} gợi ý · đã chọn ${t} thuật ngữ` + (rvNames.length ? `, ${n} tên riêng` : "");
+    $("rvSave").textContent = t || n ? `Thêm ${t} thuật ngữ${n ? ` + ${n} tên` : ""} & áp dụng` : "Thêm vào bảng & áp dụng";
+    $("rvSave").disabled = !t && !n;
+  }
+  $("rvAddRow").onclick = () => { rvRows.push({ en: "", vi: "", exists: false, on: true }); renderReview();
+    const ins = $("rvBody").querySelectorAll("tr:last-child input[type=text]"); if (ins[0]) ins[0].focus(); };
+  $("rvClear").onclick = () => { rvRows = []; rvNames = []; $("reviewCard").hidden = true; };
+
+  $("termGo").onclick = async () => {
+    if (termSrc === "manual") {
+      const rows = parseManual($("termManual").value);
+      if (!rows.length) { termMsg("Mỗi dòng ghi: English = Tiếng Việt", "warn"); return; }
+      showReview(rows, [], ""); termMsg(`Đã đưa ${rows.length} dòng vào danh sách kiểm tra.`, "ok"); return;
+    }
+    const text = $("termText").value.trim(), images = termImages;
+    if (!text && !images.length) {
+      termMsg(termSrc === "image" ? "Chọn ít nhất một ảnh chương trình." : "Dán đoạn mô tả hội nghị trước.", "warn"); return;
+    }
+    $("termGo").disabled = true;
+    termMsg(images.length ? "AI đang đọc ảnh và lấy thuật ngữ… (khoảng 10–40 giây)" : "AI đang lấy thuật ngữ… (khoảng 10–30 giây)");
+    try {
+      const r = await api("/api/terms/extract", { method: "POST", headers: { "Content-Type": "application/json" },
+                                                  body: JSON.stringify({ text, images }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { termMsg("Không lấy được: " + errText(d, r), "bad"); return; }
+      const fresh = d.terms.filter((t) => !t.exists).length;
+      termMsg(`AI gợi ý ${d.terms.length} thuật ngữ (${fresh} mới) và ${d.names.length} tên riêng · ${d.model}`
+              + (d.cost_usd ? ` · ≈ ${Math.max(1, Math.round(d.cost_usd * 26000)).toLocaleString("vi-VN")} ₫` : ""), "ok");
+      showReview(d.terms, d.names, d.source_text);
+    } catch (e) { termMsg("Lỗi: " + e, "bad"); }
+    finally { $("termGo").disabled = false; }
+  };
+
+  $("rvSave").onclick = async () => {
+    const terms = rvRows.filter((r) => r.on && r.en.trim() && r.vi.trim()).map((r) => ({ en: r.en.trim(), vi: r.vi.trim() }));
+    const names = rvNames.filter((n) => n.on).map((n) => n.name);
+    $("rvSave").disabled = true;
+    try {
+      const r = await api("/api/terms/add", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ terms, names, source: { text: "đoạn mô tả", image: "ảnh chương trình", manual: "nhập tay" }[termSrc] }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { say("Không thêm được: " + errText(d, r)); countReview(); return; }
+      say(`Đã thêm ${d.added} thuật ngữ, ${d.names_added} tên riêng` + (d.skipped ? ` · ${d.skipped} đã có sẵn` : "")
+          + (d.glossary != null ? ` · bảng hiện có ${d.glossary} thuật ngữ` : "") + " ✓");
+      termMsg("Đã áp dụng ngay cho nhận dạng giọng nói và bản dịch.", "ok");
+      rvRows = []; rvNames = []; $("reviewCard").hidden = true;
+      $("termText").value = ""; $("termManual").value = ""; termImages = []; renderThumbs();
+      loadTerms();
+    } catch (e) { say("Lỗi: " + e); countReview(); }
+  };
+
+  function renderGlossary() {
+    const q = norm($("termSearch").value);
+    const hits = q ? glossary.filter((g) => norm(g.en).includes(q) || norm(g.vi).includes(q)) : glossary;
+    $("gList").textContent = "";
+    for (const g of hits.slice(0, 300)) {
+      const row = document.createElement("div"); row.className = "gitem";
+      row.innerHTML = "<span></span><span></span>";
+      row.firstChild.textContent = g.en.replaceAll("|", " · "); row.lastChild.textContent = g.vi.replaceAll("|", " · ");
+      $("gList").append(row);
+    }
+    if (!hits.length) $("gList").innerHTML = '<div class="gitem"><span>Không tìm thấy.</span><span></span></div>';
+    $("gCount").textContent = `${glossary.length} thuật ngữ` + (q ? ` · ${hits.length} kết quả` : "")
+      + (hits.length > 300 ? " · hiện 300 dòng đầu" : "");
+  }
+  $("termSearch").oninput = renderGlossary;
+  async function loadTerms() {
+    try { const r = await api("/api/terms"); if (r.ok) { glossary = (await r.json()).rows; renderGlossary(); } } catch {}
+  }
+  $("gExport").onclick = () => download("/api/terms/export", "glossary.csv");
 
   // ---- live status over WebSocket ----
   let delay = 500;

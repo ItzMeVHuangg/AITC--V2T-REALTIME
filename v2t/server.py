@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import csv
 import hmac
 import html
@@ -25,11 +27,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
-from .brief import DATE_RE, available_dates, build_brief, load_day
+from .brief import DATE_RE, LLM, available_dates, build_brief, load_day
 from .config import ENV_FILE, MODEL_ATTR, MODES, ROOT, provider_model, update_env_file
 from .credits import PROVIDERS, CreditTracker
 from .hub import Hub
 from .pipeline import Pipeline
+from .terms_import import MAX_TEXT_CHARS, add_terms, extract_terms, glossary_rows, normalise_result
 
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).resolve().parent / "static"
@@ -87,6 +90,42 @@ class FeedbackIn(BaseModel):
     name: str = Field(default="", max_length=120)        # optional, for a named endorsement
     comment: str = Field(default="", max_length=1500)
     mode: Literal["en-vi", "vi-en"] | None = None
+
+
+class TermIn(BaseModel):
+    en: str = Field(max_length=200)
+    vi: str = Field(max_length=200)
+
+
+class TermsExtractIn(BaseModel):
+    """Description of the meeting and/or images of its programme (data: URLs), for the AI to list terms."""
+    text: str = Field(default="", max_length=MAX_TEXT_CHARS)
+    images: list[str] = Field(default_factory=list, max_length=4)
+
+
+class TermsAddIn(BaseModel):
+    """Rows a person checked on the control page."""
+    terms: list[TermIn] = Field(default_factory=list, max_length=200)
+    names: list[str] = Field(default_factory=list, max_length=100)
+    source: str = Field(default="", max_length=80)
+
+
+IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
+MAX_IMAGE_BYTES = 6 * 1024 * 1024
+
+
+def decode_image(data_url: str) -> tuple[bytes, str]:
+    """'data:image/jpeg;base64,...' → (bytes, media type). ValueError when it is not a supported image."""
+    head, sep, b64 = data_url.partition(",")
+    mime = head.removeprefix("data:").removesuffix(";base64")
+    if not sep or not head.startswith("data:") or not head.endswith(";base64") or mime not in IMAGE_TYPES:
+        raise ValueError("Images must be JPEG, PNG, WebP or GIF")
+    if len(b64) > MAX_IMAGE_BYTES * 4 // 3 + 4:
+        raise ValueError("Image too large (max 6 MB)")
+    try:
+        return base64.b64decode(b64, validate=True), mime
+    except (binascii.Error, ValueError):
+        raise ValueError("Image is not valid base64") from None
 
 
 FEEDBACK_FIELDS = ("time", "session", "mode", "rating", "terms", "compare", "reuse", "role", "name", "comment")
@@ -280,6 +319,60 @@ def create_app(pipeline_factory, port: int, control_pin: str | None = None,
     async def reload(request: Request) -> dict:
         require_control(request)
         return await state["pipeline"].reload_terms()
+
+    # ---- terms for the meeting: typed, or listed by the AI from a description / programme photo ----
+
+    def term_files() -> tuple[Path, Path]:
+        s = getattr(state.get("pipeline"), "settings", None)
+        g, k = getattr(s, "glossary_path", None), getattr(s, "keyterms_path", None)
+        if g is None or k is None:
+            raise HTTPException(503, "Glossary files are not configured")
+        return Path(g), Path(k)
+
+    @app.get("/api/terms")
+    async def terms_list(request: Request) -> dict:
+        require_control(request)
+        glossary_path, _ = term_files()
+        rows = glossary_rows(glossary_path)
+        return {"count": len(rows), "rows": rows}
+
+    @app.post("/api/terms/extract")
+    async def terms_extract(body: TermsExtractIn, request: Request) -> dict:
+        """AI suggestions only: nothing is saved until a person checks them and calls /api/terms/add."""
+        require_control(request)
+        glossary_path, keyterms_path = term_files()
+        try:
+            images = [decode_image(u) for u in body.images]
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        if not body.text.strip() and not images:
+            raise HTTPException(400, "Give a description of the meeting or an image of its programme")
+        settings = state["pipeline"].settings
+        llm = LLM(settings)
+        try:
+            data = await extract_terms(llm, body.text, images)
+        except Exception as e:  # provider error, bad key, no vision support: shown on the page
+            log.warning("Term extraction failed: %s", e)
+            raise HTTPException(502, f"AI could not list the terms: {str(e)[:300]}") from None
+        return {**normalise_result(data, glossary_path, keyterms_path), "model": getattr(llm, "model", ""),
+                "cost_usd": round(getattr(llm, "cost_usd", 0.0), 5)}
+
+    @app.post("/api/terms/add")
+    async def terms_add(body: TermsAddIn, request: Request) -> dict:
+        require_control(request)
+        glossary_path, keyterms_path = term_files()
+        result = add_terms(glossary_path, keyterms_path, [t.model_dump() for t in body.terms], body.names, body.source)
+        pipeline = state["pipeline"]
+        reloaded = await pipeline.reload_terms() if hasattr(pipeline, "reload_terms") else {}
+        return {**result, **reloaded}
+
+    @app.get("/api/terms/export")
+    async def terms_export(request: Request) -> Response:
+        require_control(request)
+        glossary_path, _ = term_files()
+        text = glossary_path.read_text(encoding="utf-8-sig") if glossary_path.exists() else "en,vi\n"
+        return Response("﻿" + text, media_type="text/csv; charset=utf-8",  # BOM: Excel reads UTF-8
+                        headers={"Content-Disposition": 'attachment; filename="glossary.csv"'})
 
     @app.post("/api/reset-display")
     async def reset_display(request: Request) -> dict:
