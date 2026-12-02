@@ -149,47 +149,57 @@ def chunks(segs: list[Seg]) -> list[list[Seg]]:
 # ---------- a plain (non-streaming) request to the chosen AI provider ----------
 
 class LLM:
-    def __init__(self, settings) -> None:
+    """model: overrides the provider's model (same provider). timeout_s / attempts: shorter for questions people
+    are waiting on (the meeting record can take minutes)."""
+
+    def __init__(self, settings, model: str = "", timeout_s: float = 180.0, attempts: int = 3) -> None:
         self.settings = settings
         self.provider = settings.translator if settings.translator != "chatgpt" else "openai"
-        self.model = {"openai": settings.openai_model, "gemini": settings.gemini_model}.get(
+        self.model = model or {"openai": settings.openai_model, "gemini": settings.gemini_model}.get(
             self.provider, settings.claude_model)
+        self.timeout_s, self.attempts = timeout_s, max(1, attempts)
         self.cost_usd = 0.0
+        self.cached_tokens = 0  # prompt tokens the provider served from its cache (last request)
 
-    def _add_cost(self, tokens_in: int, tokens_out: int) -> None:
+    def _add_cost(self, tokens_in: int, tokens_out: int, cached: int = 0, cache_write: int = 0) -> None:
+        """tokens_in: prompt tokens billed at the normal price (cached and cache-write tokens not included)."""
+        self.cached_tokens = cached
         p = PRICES_PER_MTOK.get(self.model)
         if p:
-            self.cost_usd += (tokens_in * p[0] + tokens_out * p[1]) / 1_000_000
+            self.cost_usd += (tokens_in * p[0] + tokens_out * p[1] + cached * p[2] + cache_write * p[3]) / 1_000_000
 
     async def json(self, system: str, user: str, max_tokens: int = 4000,
-                   images: list[tuple[bytes, str]] | None = None) -> dict:
-        """images: optional (bytes, media type) pairs sent with the user message, e.g. a photo of the programme."""
-        for attempt in range(3):
+                   images: list[tuple[bytes, str]] | None = None, prefix: str = "") -> dict:
+        """images: optional (bytes, media type) pairs sent with the user message, e.g. a photo of the programme.
+        prefix: a long text that comes before `user` and stays the same between requests (e.g. the transcript), so
+        the provider can reuse it from its prompt cache."""
+        for attempt in range(self.attempts):
             try:
-                text = await self._complete(system, user, max_tokens, images or [])
+                text = await self._complete(system, user, max_tokens, images or [], prefix)
                 return _parse_json(text)
             except (ValueError, RuntimeError) as e:
-                if attempt == 2:
+                if attempt == self.attempts - 1:
                     raise RuntimeError(f"AI request failed: {e}") from e
                 await asyncio.sleep(2 * (attempt + 1))
         return {}
 
     async def _complete(self, system: str, user: str, max_tokens: int,
-                        images: list[tuple[bytes, str]] | None = None) -> str:
+                        images: list[tuple[bytes, str]] | None = None, prefix: str = "") -> str:
         import base64
 
         import httpx2 as httpx
 
         s = self.settings
         pics = [(base64.b64encode(data).decode(), mime) for data, mime in (images or [])]
-        async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=10.0)) as http:
+        full = prefix + user  # OpenAI and Gemini cache a repeated prompt start by themselves
+        async with httpx.AsyncClient(timeout=httpx.Timeout(self.timeout_s, connect=10.0)) as http:
             if self.provider == "openai":
                 body = {"model": self.model, "max_completion_tokens": max_tokens,
                         "response_format": {"type": "json_object"},
                         "messages": [{"role": "developer", "content": system}, {"role": "user", "content": [
-                            {"type": "text", "text": user},
+                            {"type": "text", "text": full},
                             *({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}}
-                              for b64, mime in pics)] if pics else user}]}
+                              for b64, mime in pics)] if pics else full}]}
                 if s.openai_reasoning_effort:  # "none" for translation; reasoning would use up the token budget
                     body["reasoning_effort"] = s.openai_reasoning_effort
                 r = await http.post(OPENAI_URL, headers={"Authorization": f"Bearer {s.openai_api_key}"}, json=body)
@@ -197,7 +207,8 @@ class LLM:
                     raise RuntimeError(f"OpenAI {r.status_code}: {r.text[:200]}")
                 d = r.json()
                 u = d.get("usage") or {}
-                self._add_cost(u.get("prompt_tokens", 0), u.get("completion_tokens", 0))
+                cached = (u.get("prompt_tokens_details") or {}).get("cached_tokens", 0) or 0
+                self._add_cost(u.get("prompt_tokens", 0) - cached, u.get("completion_tokens", 0), cached)
                 choice = d["choices"][0]
                 if not choice["message"].get("content"):
                     raise RuntimeError(f"empty answer (finish_reason={choice.get('finish_reason')}, usage={u})")
@@ -206,23 +217,27 @@ class LLM:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
                 body = {"systemInstruction": {"parts": [{"text": system}]},
                         "contents": [{"role": "user", "parts": [
-                            {"text": user}, *({"inlineData": {"mimeType": mime, "data": b64}} for b64, mime in pics)]}],
+                            {"text": full}, *({"inlineData": {"mimeType": mime, "data": b64}} for b64, mime in pics)]}],
                         "generationConfig": {"maxOutputTokens": max_tokens, "responseMimeType": "application/json"}}
                 r = await http.post(url, params={"key": s.gemini_api_key}, json=body)
                 if r.status_code != 200:
                     raise RuntimeError(f"Gemini {r.status_code}: {r.text[:200]}")
                 d = r.json()
                 u = d.get("usageMetadata") or {}
-                self._add_cost(u.get("promptTokenCount", 0), u.get("candidatesTokenCount", 0))
+                cached = u.get("cachedContentTokenCount", 0) or 0
+                self._add_cost(u.get("promptTokenCount", 0) - cached, u.get("candidatesTokenCount", 0), cached)
                 return "".join(p.get("text", "") for p in d["candidates"][0]["content"]["parts"])
         import anthropic
 
-        client = anthropic.AsyncAnthropic(max_retries=2)
+        client = anthropic.AsyncAnthropic(max_retries=1 if self.attempts == 1 else 2, timeout=self.timeout_s)
+        texts = [{"type": "text", "text": prefix, "cache_control": {"type": "ephemeral"}}] if prefix else []
         content = [*({"type": "image", "source": {"type": "base64", "media_type": mime, "data": b64}}
-                     for b64, mime in pics), {"type": "text", "text": user}] if pics else user
+                     for b64, mime in pics), *texts, {"type": "text", "text": user}] if (pics or prefix) else user
         msg = await client.messages.create(model=self.model, max_tokens=max_tokens, system=system,
                                            messages=[{"role": "user", "content": content}])
-        self._add_cost(msg.usage.input_tokens, msg.usage.output_tokens)
+        u = msg.usage
+        self._add_cost(u.input_tokens, u.output_tokens, getattr(u, "cache_read_input_tokens", 0) or 0,
+                       getattr(u, "cache_creation_input_tokens", 0) or 0)
         return "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
 
 

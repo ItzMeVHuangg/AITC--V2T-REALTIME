@@ -1,0 +1,712 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Bản dịch trực tiếp · V2T</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d4ed8'/%3E%3Cpath d='M8 13v6M12 10v12M16 7v18M20 11v10M24 14v4' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="config.js"></script>
+<!--
+  Trang cho người tham dự (mở bằng mã QR, điện thoại hoặc máy tính):
+    Bản dịch trực tiếp · Tóm tắt (từ biên bản) · Hỏi AI (trả lời từ những gì diễn giả đã nói).
+  Điện thoại: một thẻ một lúc, chuyển bằng thanh dưới cùng. Máy tính (≥ 1000px): bản dịch bên trái, Tóm tắt / Hỏi AI bên phải.
+  Màn hình chiếu trong hội trường vẫn là trang "/" (index.html).
+-->
+<style>
+  :root {
+    --bg: #f4f7fc; --paper: #ffffff; --paper-2: #fafbfe; --text: #142b51; --muted: #52627a; --faint: #8b98ad;
+    --line: #dfe6f0; --line-2: #e8edf5;
+    --accent: #1d4ed8; --accent-deep: #153fae; --accent-ink: #ffffff; --accent-soft: #edf2ff; --accent-line: #d6e3fd;
+    --ok: #0f9d58; --warn: #b45309; --warn-soft: #fff6e8; --bad: #d32235;
+    --general: #6d28d9; --general-soft: #f5f0ff; --general-line: #e2d6fb;
+    --vi-size: 1.25rem; --radius: 14px; --side-w: 440px;
+    --shadow: 0 1px 2px rgba(20,43,81,.04), 0 6px 20px rgba(20,43,81,.06);
+    --sheet-shadow: 0 -12px 40px rgba(20,43,81,.18);
+  }
+  :root[data-theme="dark"] {
+    --bg: #0b1324; --paper: #111b2e; --paper-2: #0e1729; --text: #e6edf7; --muted: #9aa8bf; --faint: #63718a;
+    --line: #1f2b43; --line-2: #1a2539;
+    --accent: #7aa2ff; --accent-deep: #9bb8ff; --accent-ink: #0b1324; --accent-soft: rgba(122,162,255,.12); --accent-line: rgba(122,162,255,.28);
+    --ok: #34d399; --warn: #fbbf24; --warn-soft: rgba(251,191,36,.10); --bad: #fb7185;
+    --general: #c4b5fd; --general-soft: rgba(196,181,253,.08); --general-line: rgba(196,181,253,.25);
+    --shadow: none; --sheet-shadow: 0 -12px 40px rgba(0,0,0,.5);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); overflow: hidden;
+         font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  button, textarea, input { font: inherit; color: inherit; }
+  svg { flex: none; }
+  [hidden] { display: none !important; }
+  .shell { position: relative; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+
+  /* ---------- màn hình chào ---------- */
+  .welcome { position: absolute; inset: 0; z-index: 20; background: var(--bg); display: flex; flex-direction: column; align-items: center;
+             overflow-y: auto; padding: calc(22px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom)); }
+  .welcome > * { width: min(600px, 100%); flex-shrink: 0; }
+  body:not(.v-welcome) .welcome { display: none; }
+  .w-brand { display: flex; align-items: center; gap: 9px; font-size: .82rem; font-weight: 700; color: var(--muted); }
+  .logo { width: 32px; height: 32px; border-radius: 9px; background: var(--accent); display: grid; place-items: center; flex: none; }
+  .logo svg { width: 18px; height: 18px; }
+  .w-event { margin: 22px 0 18px; }
+  .tag { display: inline-flex; align-items: center; gap: 6px; font-size: .7rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
+         color: var(--ok); background: rgba(15,157,88,.1); padding: 4px 9px; border-radius: 999px; }
+  .w-event h1 { font-size: 1.5rem; line-height: 1.3; letter-spacing: -.02em; margin: 12px 0 6px; }
+  .w-event p { margin: 0; color: var(--muted); font-size: .88rem; line-height: 1.5; }
+  .w-card { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin-bottom: 12px; box-shadow: var(--shadow); }
+  .w-card h2 { font-size: .72rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); margin: 0 0 10px; }
+  .sizes { display: flex; gap: 8px; }
+  .sizes button { flex: 1; border: 1.5px solid var(--line); background: var(--paper-2); border-radius: 12px; height: 46px; cursor: pointer; font-weight: 700; }
+  .sizes button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .sizes button:nth-child(1) { font-size: .85rem; } .sizes button:nth-child(2) { font-size: 1.05rem; } .sizes button:nth-child(3) { font-size: 1.3rem; }
+  .preview { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--paper-2); border: 1px dashed var(--line);
+             font-size: var(--vi-size); line-height: 1.45; font-weight: 500; }
+  .feat { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .feat li { display: flex; gap: 10px; align-items: flex-start; font-size: .86rem; line-height: 1.45; }
+  .fi { width: 28px; height: 28px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; flex: none; }
+  .fi svg { width: 16px; height: 16px; }
+  .feat b { display: block; font-size: .88rem; }
+  .feat span { color: var(--muted); }
+  .w-spacer { flex: 1 1 auto !important; min-height: 8px; }
+  .btn-main { height: 52px; border: 0; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: 1rem;
+              cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .btn-main svg { width: 19px; height: 19px; }
+  .w-fine { text-align: center; font-size: .72rem; color: var(--faint); margin-top: 10px; line-height: 1.45; }
+
+  /* ---------- thanh trên cùng ---------- */
+  header { background: var(--paper); border-bottom: 1px solid var(--line); flex: none; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; }
+  .hrow { display: flex; align-items: center; gap: 10px; }
+  .htitle { flex: 1; min-width: 0; }
+  .htitle strong { display: block; font-size: .95rem; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .htitle small { display: block; font-size: .72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .htitle small b { color: var(--accent); font-weight: 700; }
+  .live { display: inline-flex; align-items: center; gap: 6px; font-size: .7rem; font-weight: 800; color: var(--muted); background: var(--line-2);
+          padding: 5px 9px; border-radius: 999px; flex: none; white-space: nowrap; }
+  .live.ok { color: var(--ok); background: rgba(15,157,88,.1); }
+  .live.warn { color: var(--warn); background: var(--warn-soft); }
+  .live.bad { color: var(--bad); background: rgba(211,34,53,.08); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; position: relative; }
+  .live.ok .dot::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid currentColor; opacity: 0; animation: ping 2s ease-out infinite; }
+  @keyframes ping { 0% { transform: scale(.6); opacity: .7; } 100% { transform: scale(1.7); opacity: 0; } }
+  .hbtn { height: 38px; min-width: 38px; padding: 0 10px; border-radius: 11px; border: 1px solid var(--line); background: var(--paper); cursor: pointer;
+          display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-weight: 800; font-size: .9rem; flex: none; }
+  .hbtn .lbl { display: none; font-weight: 600; font-size: .8rem; }
+
+  /* ---------- các thẻ ---------- */
+  .pages { flex: 1; min-height: 0; position: relative; }
+  .page { position: absolute; inset: 0; display: none; flex-direction: column; background: var(--bg); }
+  body.t-tr .p-tr, body.t-chat .p-chat, body.t-sum .p-sum { display: flex; }
+  .scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .side { display: contents; }
+  .side-tabs { display: none; }
+  .side-pages { display: contents; }
+
+  /* bản dịch */
+  .tr { padding: 12px 12px 20px; max-width: 1080px; margin: 0 auto; }
+  .para { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
+          padding: 13px 15px; margin-bottom: 10px; transition: border-color .4s, box-shadow .4s; }
+  .para:last-child { border-color: var(--accent-line); }
+  .para.hl { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+  .ptime { font-size: .7rem; font-weight: 700; color: var(--faint); margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+  .para .vi { font-size: var(--vi-size); line-height: 1.5; font-weight: 500; letter-spacing: -.01em; }
+  .para .en { font-size: calc(var(--vi-size) * .66); color: var(--muted); margin-top: 9px; padding-top: 8px; border-top: 1px dashed var(--line); line-height: 1.55; }
+  .para .en:empty { display: none; }
+  body.hide-en .para .en, body.hide-en #interim { display: none; }
+  .s.draft, .s.placeholder { color: var(--faint); }
+  .s.pending::after { content: "▍"; color: var(--accent); animation: blink 1s steps(1) infinite; }
+  .s.err { color: var(--muted); font-style: italic; }
+  .para .vi > .s + .s, .para .en > .s + .s { margin-left: .28em; }
+  @keyframes blink { 50% { opacity: 0; } }
+  #interim { font-size: calc(var(--vi-size) * .62); color: var(--faint); padding: 2px 4px 10px; min-height: 1.4em; }
+  #interim:not(:empty)::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+                                 margin-right: 8px; vertical-align: .1em; animation: blink 1.2s ease-in-out infinite; }
+  .empty { text-align: center; color: var(--muted); padding: 40px 20px; line-height: 1.55; }
+  .empty b { display: block; color: var(--text); font-size: 1.05rem; margin-bottom: 4px; }
+  .fab { position: absolute; right: 14px; bottom: 14px; height: 46px; padding: 0 16px 0 13px; border-radius: 999px; border: 0; background: var(--accent);
+         color: var(--accent-ink); font-weight: 800; font-size: .88rem; display: flex; align-items: center; gap: 7px; box-shadow: 0 10px 28px rgba(29,78,216,.35); cursor: pointer; }
+  .fab svg { width: 19px; height: 19px; }
+  .jump { position: absolute; left: 50%; transform: translateX(-50%); bottom: 16px; border: 0; border-radius: 999px; padding: 8px 14px; background: var(--text);
+          color: var(--paper); font-weight: 700; font-size: .8rem; cursor: pointer; }
+
+  /* hỏi AI */
+  .msgs { padding: 12px 12px 6px; font-size: .92rem; }
+  .intro { background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: 13px; padding: 11px 13px; font-size: .8rem; line-height: 1.5; margin-bottom: 14px; }
+  .intro b { color: var(--accent); }
+  .q { display: flex; justify-content: flex-end; margin: 12px 0 3px; }
+  .q .bubble { background: var(--accent); color: var(--accent-ink); padding: 9px 13px; border-radius: 16px 16px 4px 16px; max-width: 85%; line-height: 1.45;
+               font-weight: 500; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .q-time { text-align: right; font-size: .66rem; color: var(--faint); margin: 0 2px 8px; }
+  .a { margin: 2px 0 16px; }
+  .who { display: flex; align-items: center; gap: 6px; font-size: .72rem; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+  .who .av { width: 20px; height: 20px; border-radius: 6px; background: var(--accent); display: grid; place-items: center; }
+  .who .av svg { width: 12px; height: 12px; }
+  .who .meta { margin-left: auto; font-weight: 600; color: var(--faint); font-size: .66rem; }
+  .tier { border-radius: 12px; padding: 10px 12px 11px; margin-bottom: 8px; }
+  .tier-h { display: flex; align-items: center; gap: 6px; font-size: .66rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 6px; }
+  .tier-h svg { width: 13px; height: 13px; }
+  .tier p { margin: 0 0 6px; line-height: 1.55; overflow-wrap: anywhere; }
+  .tier.speaker, .tier.none { background: var(--paper); border: 1px solid var(--line); }
+  .tier.speaker .tier-h { color: var(--accent); }
+  .tier.none .tier-h { color: var(--muted); }
+  .tier.general { background: var(--general-soft); border: 1px dashed var(--general-line); }
+  .tier.general .tier-h { color: var(--general); }
+  .tier.error { background: var(--warn-soft); border: 1px solid transparent; color: var(--warn); }
+  .src { font-size: .72rem; color: var(--muted); line-height: 1.45; }
+  .src b { color: var(--general); }
+  .cite { display: block; width: 100%; text-align: left; background: var(--paper-2); border: 1px solid var(--line); border-left: 3px solid var(--accent);
+          border-radius: 9px; padding: 7px 10px; margin-top: 6px; cursor: pointer; font-size: .82rem; line-height: 1.5; }
+  .cite:hover, .cite:active { background: var(--accent-soft); }
+  .cite .meta { display: flex; align-items: center; gap: 6px; font-size: .68rem; color: var(--faint); margin-bottom: 2px; min-width: 0; }
+  .cite .tm { font-weight: 800; color: var(--accent); background: var(--accent-soft); padding: 1px 6px; border-radius: 5px; font-variant-numeric: tabular-nums; flex: none; }
+  .cite .tk { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cite .go { margin-left: auto; font-weight: 700; color: var(--accent); flex: none; }
+  .cite .orig { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); font-size: .76rem; margin-top: 2px; font-style: italic; }
+  .cite .qt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .note { display: block; font-size: .72rem; color: var(--warn); background: var(--warn-soft); border-radius: 6px; padding: 5px 8px; margin-top: 6px; line-height: 1.45; }
+  .typing { display: inline-flex; gap: 4px; padding: 10px 13px; background: var(--paper); border: 1px solid var(--line); border-radius: 13px; }
+  .typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); animation: bounce 1s infinite; }
+  .typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
+  @keyframes bounce { 0%, 60%, 100% { transform: translateY(0); opacity: .5; } 30% { transform: translateY(-4px); opacity: 1; } }
+  .codebox { display: flex; gap: 6px; margin-top: 8px; }
+  .codebox input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; background: var(--paper); font-size: 1rem; }
+  .codebox button { border: 0; border-radius: 9px; padding: 0 14px; background: var(--accent); color: var(--accent-ink); font-weight: 800; cursor: pointer; }
+  .compose { border-top: 1px solid var(--line); background: var(--paper); padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); flex: none; }
+  .inputrow { display: flex; gap: 6px; align-items: flex-end; background: var(--paper-2); border: 1px solid var(--line); border-radius: 14px; padding: 5px 5px 5px 13px; }
+  .inputrow:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .inputrow textarea { flex: 1; min-width: 0; border: 0; background: none; resize: none; outline: none; padding: 8px 0; line-height: 1.4; max-height: 100px;
+                       font-size: 1rem; /* 16px: iPhone không tự phóng to khi gõ */ }
+  .inputrow textarea::placeholder { color: var(--faint); }
+  .send { width: 40px; height: 40px; border-radius: 11px; border: 0; cursor: pointer; display: grid; place-items: center; flex: none; background: var(--accent); color: var(--accent-ink); }
+  .send svg { width: 19px; height: 19px; }
+  .send:disabled { opacity: .4; cursor: default; }
+
+  /* tóm tắt */
+  .sum { padding: 12px; }
+  .sum-meta { display: flex; align-items: center; gap: 7px; font-size: .72rem; color: var(--muted); margin: 0 4px 10px; line-height: 1.4; }
+  .ov { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 13px 14px; margin-bottom: 14px; box-shadow: var(--shadow); }
+  .ov h3 { margin: 0 0 6px; font-size: .7rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+  .ov p { margin: 0; font-size: .88rem; line-height: 1.6; }
+  .ov .clip { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .ov.open .clip { display: block; }
+  .ov ol { margin: 12px 0 0; padding: 12px 0 0 18px; border-top: 1px dashed var(--line); font-size: .86rem; line-height: 1.55; }
+  .ov ol li { margin-bottom: 6px; }
+  .ov:not(.open) ol li:nth-child(n+3) { display: none; }
+  .more { border: 0; background: none; color: var(--accent); font-weight: 800; font-size: .78rem; cursor: pointer; padding: 6px 0 0; }
+  .ag-h { font-size: .7rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); margin: 4px 4px 8px; }
+  .talk { display: grid; grid-template-columns: 50px 1fr; gap: 10px; background: var(--paper); border: 1px solid var(--line); border-radius: 13px; padding: 11px 12px; margin-bottom: 8px; }
+  .talk .tt { font-size: .78rem; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; padding-top: 1px; }
+  .talk .tt small { display: block; font-weight: 600; color: var(--faint); font-size: .68rem; }
+  .talk strong { display: block; font-size: .88rem; line-height: 1.4; letter-spacing: -.01em; }
+  .talk .spk { font-size: .74rem; color: var(--muted); margin-top: 2px; }
+  .pts { list-style: none; margin: 9px 0 0; padding: 0; display: grid; gap: 6px; }
+  .pts li { position: relative; }
+  .talk:not(.open) .pts li:nth-child(n+3) { display: none; }
+  .pt { width: 100%; text-align: left; border: 0; background: var(--paper-2); border-radius: 9px; padding: 8px 30px 8px 10px; cursor: pointer;
+        font-size: .84rem; line-height: 1.5; color: var(--text); }
+  .pt::after { content: "?"; position: absolute; right: 8px; top: 9px; width: 17px; height: 17px; border-radius: 50%; display: grid; place-items: center;
+               background: var(--accent-soft); color: var(--accent); font-size: .66rem; font-weight: 800; }
+  .pt:hover, .pt:active { background: var(--accent-soft); }
+  .acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 9px; }
+  .chip { border: 1px solid var(--line); background: var(--paper); border-radius: 999px; padding: 6px 11px; cursor: pointer; font-size: .74rem; font-weight: 700; color: var(--muted); }
+  .chip.primary { border-color: var(--accent-line); color: var(--accent); }
+
+  /* thanh thẻ dưới cùng (điện thoại) */
+  .tabs { display: flex; gap: 4px; border-top: 1px solid var(--line); background: var(--paper); flex: none; padding: 5px 8px calc(5px + env(safe-area-inset-bottom)); }
+  .tabs button { flex: 1; border: 0; background: none; border-radius: 11px; padding: 6px 4px; cursor: pointer; display: flex; flex-direction: column;
+                 align-items: center; gap: 2px; font-size: .7rem; font-weight: 700; color: var(--faint); position: relative; }
+  .tabs button svg { width: 22px; height: 22px; }
+  .tabs button.on { color: var(--accent); background: var(--accent-soft); }
+  .badge { position: absolute; top: 2px; left: calc(50% + 7px); background: var(--bad); color: #fff; font-size: .58rem; font-weight: 800; border-radius: 999px; padding: 1px 5px; }
+
+  /* bảng cài đặt */
+  .scrim { position: absolute; inset: 0; background: rgba(11,19,36,.38); z-index: 30; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 31; background: var(--paper); border-radius: 20px 20px 0 0; box-shadow: var(--sheet-shadow);
+           padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); transform: translateY(105%); transition: transform .25s ease-out; visibility: hidden; }
+  .grab { width: 40px; height: 5px; border-radius: 5px; background: var(--line); margin: 0 auto 12px; }
+  body.s-settings .scrim { opacity: 1; pointer-events: auto; }
+  body.s-settings .sheet { transform: none; visibility: visible; }
+  .sheet h3 { margin: 0 0 4px; font-size: 1.2rem; letter-spacing: -.02em; }
+  .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line-2); font-size: .9rem; font-weight: 600; }
+  .set-row:last-of-type { border-bottom: 0; }
+  .set-row small { display: block; font-weight: 500; color: var(--muted); font-size: .74rem; margin-top: 2px; }
+  .seg-ctl { display: inline-flex; background: var(--line-2); border-radius: 9px; padding: 3px; }
+  .seg-ctl button { border: 0; background: none; padding: 6px 12px; border-radius: 7px; cursor: pointer; font-size: .82rem; font-weight: 700; color: var(--muted); }
+  .seg-ctl button.on { background: var(--paper); color: var(--text); box-shadow: 0 1px 3px rgba(20,43,81,.12); }
+  .switch { width: 46px; height: 28px; border-radius: 999px; background: var(--line); border: 0; position: relative; cursor: pointer; flex: none; }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .15s; }
+  .switch.on { background: var(--accent); }
+  .switch.on::after { transform: translateX(18px); }
+  .btn2 { width: 100%; height: 46px; margin-top: 12px; border-radius: 12px; border: 0; background: var(--accent); color: var(--accent-ink); font-weight: 800; cursor: pointer; }
+
+  .toast { position: absolute; left: 50%; bottom: 84px; transform: translate(-50%, 16px); opacity: 0; pointer-events: none; z-index: 40; background: var(--text);
+           color: var(--paper); padding: 9px 14px; border-radius: 10px; font-size: .8rem; font-weight: 600; transition: all .25s; width: max-content; max-width: 90%; text-align: center; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ---------- máy tính: bản dịch bên trái, Tóm tắt / Hỏi AI bên phải ---------- */
+  @media (min-width: 1000px) {
+    :root { --vi-size: 1.9rem; }
+    header { padding: 10px 24px; }
+    .logo { width: 36px; height: 36px; border-radius: 10px; }
+    .htitle strong { font-size: 1rem; } .htitle small { font-size: .78rem; }
+    .hbtn { padding: 0 12px; } .hbtn .lbl { display: inline; }
+    .pages { display: grid; grid-template-columns: minmax(0, 1fr) var(--side-w); }
+    .page { position: static; }
+    .p-tr { display: flex !important; min-height: 0; }
+    .tr { padding: 28px clamp(20px, 3vw, 48px) 40px; }
+    .para { padding: 20px 26px; margin-bottom: 14px; border-radius: 16px; }
+    .ptime { font-size: .76rem; margin-bottom: 10px; }
+    .para .en { font-size: calc(var(--vi-size) * .5); }
+    .tabs, .fab { display: none !important; }
+    .side { display: flex; flex-direction: column; min-height: 0; background: var(--paper); border-left: 1px solid var(--line); }
+    .side-tabs { display: flex; gap: 4px; padding: 10px 12px; border-bottom: 1px solid var(--line); flex: none; }
+    .side-tabs button { flex: 1; border: 0; background: none; border-radius: 10px; padding: 9px 10px; cursor: pointer; display: flex; align-items: center;
+                        justify-content: center; gap: 8px; font-size: .88rem; font-weight: 700; color: var(--muted); position: relative; }
+    .side-tabs button svg { width: 19px; height: 19px; }
+    .side-tabs button:hover { background: var(--line-2); }
+    .side-tabs button.on { color: var(--accent); background: var(--accent-soft); }
+    .side-tabs .badge { position: static; }
+    .side-pages { display: block; flex: 1; min-height: 0; position: relative; }
+    .side-pages .page { position: absolute; inset: 0; background: var(--paper); }
+    .msgs, .sum { padding: 16px 16px 8px; }
+    .sum .talk, .sum .ov { box-shadow: none; }
+    .compose { padding: 10px 14px 14px; }
+    .scrim { background: transparent; }
+    .sheet { left: auto; right: 24px; bottom: auto; top: 64px; width: 360px; border-radius: 16px; border: 1px solid var(--line);
+             box-shadow: 0 18px 50px rgba(20,43,81,.22); padding: 16px 18px; transform: none; opacity: 0; transition: opacity .15s, visibility .15s; position: fixed; }
+    body.s-settings .sheet { opacity: 1; }
+    .grab { display: none; }
+    .toast { bottom: 28px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body class="v-welcome t-tr">
+<div class="shell">
+
+  <!-- màn hình chào: chỉ hiện lần đầu trong ngày -->
+  <section class="welcome">
+    <div class="w-brand"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg></span>V2T MedConf</div>
+    <div class="w-event">
+      <span class="tag"><span class="dot"></span>Đang diễn ra</span>
+      <h1 id="wTitle">Phiên dịch hội nghị Anh ↔ Việt</h1>
+      <p id="wDate"></p>
+    </div>
+    <div class="w-card">
+      <h2>Cỡ chữ</h2>
+      <div class="sizes" id="sizes"><button data-s="s">A</button><button data-s="m" class="on">A</button><button data-s="l">A</button></div>
+      <div class="preview">Phẫu thuật động kinh cần phối hợp đa chuyên khoa.</div>
+    </div>
+    <div class="w-card">
+      <ul class="feat">
+        <li><span class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg></span>
+          <div><b>Bản dịch trực tiếp</b><span>Hiện sau vài giây, kèm lời gốc bên dưới.</span></div></li>
+        <li><span class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg></span>
+          <div><b>Tóm tắt từng bài</b><span>Bấm vào một ý để hỏi AI về ý đó.</span></div></li>
+        <li><span class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M9.6 8.9a2.4 2.4 0 1 1 3.4 2.2c-.6.3-1 .8-1 1.4v.3"/><circle cx="12" cy="15.5" r=".9" fill="currentColor" stroke="none"/></svg></span>
+          <div><b>Hỏi AI về nội dung</b><span>Bỏ lỡ một ý? Hỏi lại, AI trả lời kèm trích dẫn lời diễn giả.</span></div></li>
+      </ul>
+    </div>
+    <div class="w-spacer"></div>
+    <button class="btn-main" id="start">Vào xem bản dịch
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    <div class="w-fine">Không cần cài đặt hay đăng nhập. Bản dịch và câu trả lời do AI tạo, có thể có sai sót.</div>
+  </section>
+
+  <header><div class="hrow">
+    <span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg></span>
+    <div class="htitle"><strong id="hTitle">Bản dịch trực tiếp</strong><small id="hSub">V2T MedConf</small></div>
+    <span class="live" id="live"><span class="dot"></span><span id="liveText">Đang kết nối…</span></span>
+    <button class="hbtn" id="openSettings" title="Cỡ chữ, nền, lời gốc">Aa<span class="lbl">Hiển thị</span></button>
+  </div></header>
+
+  <div class="pages">
+    <section class="page p-tr">
+      <div class="scroll" id="trScroll"><div class="tr">
+        <div class="empty" id="trEmpty"><b>Bản dịch sẽ hiện ở đây</b>khi diễn giả bắt đầu nói.</div>
+        <div id="list"></div>
+        <div id="interim"></div>
+      </div></div>
+      <button class="jump" id="jump" hidden>↓ Mới nhất</button>
+      <button class="fab" id="fab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M9.6 8.9a2.4 2.4 0 1 1 3.4 2.2c-.6.3-1 .8-1 1.4v.3"/><circle cx="12" cy="15.5" r=".9" fill="currentColor" stroke="none"/></svg>Hỏi AI</button>
+    </section>
+
+    <aside class="side">
+      <nav class="side-tabs">
+        <button data-tab="sum"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>Tóm tắt</button>
+        <button data-tab="chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M9.6 8.9a2.4 2.4 0 1 1 3.4 2.2c-.6.3-1 .8-1 1.4v.3"/><circle cx="12" cy="15.5" r=".9" fill="currentColor" stroke="none"/></svg>Hỏi AI<span class="badge" data-badge hidden>1</span></button>
+      </nav>
+      <div class="side-pages">
+        <section class="page p-sum"><div class="scroll"><div class="sum" id="sum"></div></div></section>
+
+        <section class="page p-chat">
+          <div class="scroll" id="chatScroll"><div class="msgs" id="msgs">
+            <div class="intro"><b>Hỏi về những gì diễn giả đã nói.</b> Câu trả lời trích lời diễn giả kèm giờ. Phần kiến thức ngoài bài nói được ghi rõ là <b style="color:var(--general)">giải thích chung</b>. Không tư vấn cho ca bệnh cụ thể.</div>
+          </div></div>
+          <div class="compose"><div class="inputrow">
+            <textarea id="input" rows="1" maxlength="500" placeholder="Nhập câu hỏi…"></textarea>
+            <button class="send" id="send" title="Gửi" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+          </div></div>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <nav class="tabs">
+    <button data-tab="tr" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg>Bản dịch</button>
+    <button data-tab="sum"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>Tóm tắt</button>
+    <button data-tab="chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M9.6 8.9a2.4 2.4 0 1 1 3.4 2.2c-.6.3-1 .8-1 1.4v.3"/><circle cx="12" cy="15.5" r=".9" fill="currentColor" stroke="none"/></svg>Hỏi AI<span class="badge" data-badge hidden>1</span></button>
+  </nav>
+
+  <div class="scrim" id="scrim"></div>
+  <div class="sheet" id="sheet">
+    <div class="grab"></div>
+    <h3>Cài đặt hiển thị</h3>
+    <div class="set-row"><div>Cỡ chữ</div><span class="seg-ctl" id="setSize"><button data-s="s">Nhỏ</button><button data-s="m" class="on">Vừa</button><button data-s="l">Lớn</button></span></div>
+    <div class="set-row"><div>Nền tối<small>Dễ đọc trong hội trường tối</small></div><button class="switch" id="setDark" aria-label="Nền tối"></button></div>
+    <div class="set-row"><div>Hiện lời gốc<small>Câu của diễn giả dưới mỗi đoạn</small></div><button class="switch on" id="setEn" aria-label="Hiện lời gốc"></button></div>
+    <button class="btn2" id="setDone">Xong</button>
+  </div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const B = document.body, html = document.documentElement;
+  const API = (window.V2T_API || "").replace(/\/+$/, "");
+  const wsUrl = (path) => API ? API.replace(/^http/, "ws") + path
+                              : `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${path}`;
+  const desk = matchMedia("(min-width: 1000px)");
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const store = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
+                  set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const clock = (t) => new Date(t || Date.now()).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  // Trying it on a past meeting: /live?date=2026-11-23&at=15:27:30 answers as if it were that moment of that day.
+  const params = new URLSearchParams(location.search);
+  const pastDate = /^\d{4}-\d{2}-\d{2}$/.test(params.get("date") || "") ? params.get("date") : "";
+  const pastAt = pastDate && /^\d{2}:\d{2}(:\d{2})?$/.test(params.get("at") || "") ? params.get("at") : "";
+  let toastTimer;
+  const toast = (t) => { $("toast").textContent = t; $("toast").classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("show"), 2600); };
+
+  // ---------- tabs ----------
+  let tab = "tr", sumLoadedAt = 0;
+  function setTab(t) {
+    if (t === "tr" && desk.matches) return;           // computer: the translation is always on screen
+    tab = t;
+    B.classList.remove("t-tr", "t-chat", "t-sum"); B.classList.add("t-" + t);
+    document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === t));
+    if (t === "chat") { document.querySelectorAll("[data-badge]").forEach((b) => b.hidden = true); const c = $("chatScroll"); c.scrollTop = c.scrollHeight; }
+    if (t === "sum") loadSummary();
+  }
+  document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => setTab(b.dataset.tab));
+  $("fab").onclick = () => { setTab("chat"); $("input").focus(); };
+  const fitLayout = () => { if (desk.matches && tab === "tr") setTab(store.get("v2t.side", "sum")); };
+  desk.addEventListener("change", () => { if (!desk.matches) setTab("tr"); else fitLayout(); });
+
+  // ---------- welcome + settings ----------
+  const SIZES = { s: [1.05, 1.5], m: [1.25, 1.9], l: [1.5, 2.4] };  // [phone, computer] rem
+  let size = store.get("v2t.live.size", "m");
+  const applySize = () => { html.style.setProperty("--vi-size", SIZES[size][desk.matches ? 1 : 0] + "rem");
+    document.querySelectorAll("#sizes button, #setSize button").forEach((b) => b.classList.toggle("on", b.dataset.s === size)); };
+  desk.addEventListener("change", applySize);
+  const pickSize = (e) => { const b = e.target.closest("button"); if (!b) return; size = b.dataset.s; store.set("v2t.live.size", size); applySize(); };
+  $("sizes").onclick = pickSize; $("setSize").onclick = pickSize;
+  const setDark = (on) => { html.dataset.theme = on ? "dark" : "light"; $("setDark").classList.toggle("on", on); store.set("v2t.theme", on ? "dark" : "light"); };
+  setDark(store.get("v2t.theme", "light") === "dark");
+  $("setDark").onclick = () => setDark(html.dataset.theme !== "dark");
+  let showEn = store.get("v2t.live.en", "1") === "1";
+  const applyEn = () => { B.classList.toggle("hide-en", !showEn); $("setEn").classList.toggle("on", showEn); };
+  $("setEn").onclick = () => { showEn = !showEn; store.set("v2t.live.en", showEn ? "1" : "0"); applyEn(); };
+  applySize(); applyEn();
+  $("openSettings").onclick = () => B.classList.add("s-settings");
+  $("scrim").onclick = $("setDone").onclick = () => B.classList.remove("s-settings");
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") B.classList.remove("s-settings");
+    if (e.key === "/" && document.activeElement !== $("input") && !B.classList.contains("v-welcome")) { e.preventDefault(); setTab("chat"); $("input").focus(); }
+  });
+  if (store.get("v2t.live.welcomed", "") === today()) B.classList.remove("v-welcome");
+  $("start").onclick = () => { store.set("v2t.live.welcomed", today()); B.classList.remove("v-welcome"); fitLayout(); };
+  $("wDate").textContent = new Date().toLocaleDateString("vi-VN", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" });
+  fetch(API + "/api/public-info").then((r) => r.json()).then((d) => {
+    if (d.meeting_title) { $("wTitle").textContent = d.meeting_title; $("hTitle").textContent = d.meeting_title; document.title = d.meeting_title + " · V2T"; }
+  }).catch(() => {});
+  if (pastDate) {
+    const [y, m, d] = pastDate.split("-");
+    $("hSub").textContent = `Thử trên hội nghị ngày ${d}/${m}/${y}` + (pastAt ? `, như thể lúc ${pastAt.slice(0, 5)}` : "");
+  }
+
+  // ---------- live translation (same messages as the projector page) ----------
+  const list = $("list"), main = $("trScroll"), interim = $("interim");
+  const PARA_PAUSE_MS = 4000, MS_PER_WORD = 400, PARA_HARD_WORDS = 110, MAX_PARAS = 60, MAX_SENTENCES = 4;
+  const SENTENCE_END = /[.?!…]["'”’)\]]*$/;
+  const words = (t) => (t || "").trim().split(/\s+/).filter(Boolean).length;
+  const fullStops = (t) => ((t || "").match(/\S\.(?=["'”’)\]]*(\s|$))/g) || []).length;
+  const data = new Map(), nodes = new Map(), paras = [];
+  let para = null, draftSpan = null, draftText = "", follow = true;
+  main.addEventListener("scroll", () => { follow = main.scrollHeight - main.scrollTop - main.clientHeight < 80; $("jump").hidden = follow; });
+  $("jump").onclick = () => { follow = true; scrollDown(); };
+  const scrollDown = () => { if (follow) main.scrollTop = main.scrollHeight; };
+
+  function newParagraph(t) {
+    const box = el("div", "para"), vi = el("div", "vi"), en = el("div", "en");
+    box.dataset.t = t; box.append(el("div", "ptime", clock(t)), vi, en); list.append(box);
+    para = { box, vi, en, words: 0, sentences: 0, lastT: t, lastEn: "", ids: [], mode: null };
+    paras.push(para);
+    while (paras.length > MAX_PARAS) { const old = paras.shift(); old.box.remove(); old.ids.forEach((id) => nodes.delete(id)); }
+  }
+  function addNodes(s) {
+    $("trEmpty").hidden = true;
+    const t = s.t || Date.now(), mode = s.mode || "en-vi";
+    const silence = para ? t - para.lastT - words(s.en) * MS_PER_WORD : 0;
+    const full = para && SENTENCE_END.test(para.lastEn) && para.sentences > 0 && para.sentences + fullStops(s.en) > MAX_SENTENCES;
+    if (draftSpan) { draftSpan.remove(); draftSpan = null; }
+    if (!para || (para.ids.length && (para.mode !== mode || silence > PARA_PAUSE_MS || full || para.sentences >= MAX_SENTENCES || para.words >= PARA_HARD_WORDS))) newParagraph(t);
+    para.mode = mode;
+    const vi = el("span", "s"), en = el("span", "s");
+    para.vi.append(vi); para.en.append(en);
+    para.words += words(s.en); para.sentences += fullStops(s.en); para.lastT = t; para.lastEn = s.en || ""; para.ids.push(s.id);
+    nodes.set(s.id, { vi, en });
+  }
+  function paint(id) {
+    const s = data.get(id), n = nodes.get(id);
+    if (!s || !n) return;
+    n.en.textContent = s.en || "";
+    const failed = Boolean(s.done && s.error && !s.vi);
+    const placeholder = !s.done && !s.vi && s.placeholder;
+    n.vi.textContent = failed ? (s.en || "") : (placeholder ? s.placeholder : (s.vi || ""));
+    n.vi.className = "s" + (placeholder ? " placeholder" : "") + (!s.done ? " pending" : "") + (failed ? " err" : "");
+  }
+  function upsert(s) {
+    const isNew = !data.has(s.id);
+    const merged = Object.assign(data.get(s.id) || { id: s.id }, Object.fromEntries(Object.entries(s).filter(([, v]) => v !== undefined)));
+    data.set(s.id, merged);
+    while (data.size > 600) data.delete(data.keys().next().value);
+    if (isNew || !nodes.has(s.id)) addNodes(merged);
+    paint(s.id);
+  }
+  function showDraft(text) {
+    draftText = text || "";
+    if (!draftText) { if (draftSpan) draftSpan.remove(); draftSpan = null; return; }
+    $("trEmpty").hidden = true;
+    if (!para) newParagraph(Date.now());
+    if (!draftSpan || draftSpan.parentNode !== para.vi) { if (draftSpan) draftSpan.remove(); draftSpan = el("span", "s draft"); para.vi.append(draftSpan); }
+    draftSpan.textContent = draftText + " …";
+  }
+  function rerender() {
+    list.textContent = ""; nodes.clear(); paras.length = 0; para = null; draftSpan = null;
+    [...data.keys()].sort((a, b) => a - b).forEach((id) => { addNodes(data.get(id)); paint(id); });
+    $("trEmpty").hidden = data.size > 0;
+    showDraft(draftText); scrollDown();
+  }
+  function setLive(st) {
+    const box = $("live"), label = $("liveText");
+    box.className = "live";
+    if (st.paused) { box.classList.add("warn"); label.textContent = "Tạm dừng"; return; }
+    const map = { connected: ["ok", "Trực tiếp"], connecting: ["warn", "Đang kết nối…"], reconnecting: ["warn", "Đang kết nối…"],
+                  starting: ["warn", "Đang kết nối…"], paused: ["warn", "Tạm dừng"] };
+    const [cls, text] = map[st.asr_state] || ["bad", "Mất kết nối"];
+    box.classList.add(cls); label.textContent = text;
+  }
+  function handle(msg) {
+    switch (msg.type) {
+      case "snapshot":
+        data.clear(); msg.segments.forEach((s) => data.set(s.id, { ...s })); draftText = msg.draft || "";
+        rerender(); interim.textContent = msg.interim || "";
+        if (msg.status) setLive(msg.status);
+        break;
+      case "segment_start": draftText = ""; upsert({ id: msg.id, en: msg.en, vi: "", done: false, t: msg.t, placeholder: msg.placeholder || "", mode: msg.mode }); break;
+      case "draft": showDraft(msg.vi); break;
+      case "delta": { const s = data.get(msg.id), n = nodes.get(msg.id);
+        if (s) s.vi = (s.vi || "") + msg.text;
+        if (n && s) { n.vi.textContent = s.vi; n.vi.classList.remove("placeholder"); } break; }
+      case "segment_done": upsert({ id: msg.id, vi: msg.vi, done: true, flags: msg.flags, error: msg.error }); break;
+      case "interim": interim.textContent = msg.en || ""; break;
+      case "reset": data.clear(); draftText = ""; interim.textContent = ""; rerender(); return;
+      case "status": setLive(msg); return;
+    }
+    scrollDown();
+  }
+  // Same stream as the projector page: every phrase is sent to all screens at once. On connecting, the server
+  // sends what is already on screen, so a phone that slept or lost Wi-Fi catches up as soon as it reconnects.
+  let delay = 500, socket = null, retry = null;
+  function connect() {
+    clearTimeout(retry);
+    const ws = socket = new WebSocket(wsUrl("/ws"));
+    ws.onopen = () => { delay = 500; };
+    ws.onmessage = (e) => { try { handle(JSON.parse(e.data)); } catch (err) { console.error(err); } };
+    ws.onclose = () => {
+      if (ws !== socket) return;  // an old connection we replaced on purpose
+      setLive({ asr_state: "reconnecting" }); retry = setTimeout(connect, delay); delay = Math.min(delay * 2, 5000);
+    };
+  }
+  function reconnectNow() {  // phones freeze connections in the background without closing them
+    const old = socket; socket = null;
+    if (old) { old.onclose = null; try { old.close(); } catch {} }
+    connect();
+  }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reconnectNow(); });
+  addEventListener("online", reconnectNow);
+  addEventListener("pageshow", (e) => { if (e.persisted) reconnectNow(); });  // page restored from the back/forward cache
+  connect();
+
+  // Jump to the paragraph a quote came from (when it is still on screen).
+  function jumpTo(date, time) {
+    const at = Date.parse(`${date}T${time}`);
+    let best = null;
+    for (const p of paras) if (Number(p.box.dataset.t) <= at + 2000) best = p;
+    setTab("tr");
+    if (!best || !Number.isFinite(at) || at - Number(paras[0]?.box.dataset.t) < -60000) {
+      toast("Đoạn này đã trôi khỏi màn hình. Xem lại trong biên bản sau buổi họp."); return;
+    }
+    follow = false; $("jump").hidden = false;
+    best.box.scrollIntoView({ behavior: "smooth", block: "center" });
+    document.querySelectorAll(".para.hl").forEach((x) => x.classList.remove("hl"));
+    best.box.classList.add("hl"); setTimeout(() => best.box.classList.remove("hl"), 2500);
+  }
+
+  // ---------- reader code (when the organisers protect the records) ----------
+  let readerCode = store.get("v2t.reader", "");
+  const authHeaders = () => readerCode ? { "X-Reader-Code": readerCode } : {};
+  function codeBox(parent, onDone) {
+    const box = el("div", "codebox"), input = el("input"), btn = el("button", "", "Mở");
+    input.type = "password"; input.placeholder = "Mã do ban tổ chức gửi"; input.setAttribute("aria-label", "Mã đọc");
+    btn.onclick = () => { readerCode = input.value.trim(); store.set("v2t.reader", readerCode); onDone(); };
+    input.onkeydown = (e) => { if (e.key === "Enter") btn.click(); };
+    box.append(input, btn); parent.append(box);
+  }
+
+  // ---------- summary (from the meeting record) ----------
+  async function loadSummary(force) {
+    if (!force && Date.now() - sumLoadedAt < 60000) return;
+    sumLoadedAt = Date.now();
+    const root = $("sum");
+    let d;
+    try {
+      const r = await fetch(API + "/api/summary?date=" + (pastDate || today()), { headers: authHeaders() });
+      if (r.status === 401) { root.textContent = ""; const e = el("div", "empty"); e.append(el("b", "", "Cần mã đọc"), "Nhập mã ban tổ chức gửi để xem tóm tắt.");
+        root.append(e); codeBox(e, () => loadSummary(true)); return; }
+      d = await r.json();
+    } catch { d = {}; }
+    root.textContent = "";
+    if (!d.ready) {
+      const e = el("div", "empty"); e.append(el("b", "", "Chưa có tóm tắt"), "Tóm tắt từng bài sẽ hiện ở đây khi ban tổ chức tạo biên bản. Trong lúc chờ, bạn có thể hỏi AI về bất cứ điều gì diễn giả đã nói.");
+      root.append(e); return;
+    }
+    root.append(Object.assign(el("div", "sum-meta"), { textContent: "Tóm tắt do AI viết từ lời gốc của diễn giả · bấm vào một ý để hỏi AI" }));
+    if (d.overview || (d.takeaways || []).length) {
+      const ov = el("div", "ov"); ov.append(el("h3", "", "Tổng quan"));
+      if (d.overview) ov.append(el("p", "clip", d.overview));
+      if ((d.takeaways || []).length) { const ol = el("ol"); d.takeaways.forEach((t) => ol.append(el("li", "", t))); ov.append(ol); }
+      const more = el("button", "more", "Xem đủ ▾"); more.onclick = () => { ov.classList.toggle("open"); more.textContent = ov.classList.contains("open") ? "Thu gọn ▴" : "Xem đủ ▾"; };
+      ov.append(more); root.append(ov);
+    }
+    // trying a past meeting "as of 15:27": talks that had not started yet are not shown
+    const sections = (d.sections || []).filter((s) => !pastAt || (s.start || "") <= pastAt.slice(0, 5)).reverse();
+    if (sections.length) root.append(el("div", "ag-h", "Từng bài (mới nhất trước)"));
+    for (const s of sections) {
+      const card = el("div", "talk"), tt = el("div", "tt", s.start || ""), body = el("div");
+      tt.append(el("small", "", s.end || ""));
+      body.append(el("strong", "", s.title || "Bài trình bày"));
+      if (s.speaker) body.append(el("div", "spk", s.speaker));
+      const ul = el("ul", "pts");
+      (s.points || []).forEach((p) => { const li = el("li"), b = el("button", "pt", p);
+        b.onclick = () => askAbout(`Giải thích thêm ý này: “${p}”`); li.append(b); ul.append(li); });
+      body.append(ul);
+      const acts = el("div", "acts");
+      if ((s.points || []).length > 2) { const m = el("button", "chip", `Xem thêm ${s.points.length - 2} ý ▾`), label = m.textContent;
+        m.onclick = () => { card.classList.toggle("open"); m.textContent = card.classList.contains("open") ? "Thu gọn ▴" : label; }; acts.append(m); }
+      const ask = el("button", "chip primary", "Hỏi về bài này"); ask.onclick = () => askAbout(`Ý chính của bài “${s.title}” là gì?`);
+      acts.append(ask); body.append(acts);
+      card.append(tt, body); root.append(card);
+    }
+    const full = el("a", "more", "Xem toàn văn biên bản →");
+    full.href = (API || "") + "/brief/" + (pastDate || today()); full.target = "_blank"; full.rel = "noopener";
+    full.style.cssText = "display:block;text-align:center;margin:10px 0 4px;text-decoration:none";
+    root.append(full);
+  }
+  setInterval(() => { if (tab === "sum" || desk.matches) loadSummary(); }, 120000);
+
+  // ---------- ask the AI ----------
+  const input = $("input"), send = $("send"), msgs = $("msgs"), chatScroll = $("chatScroll");
+  const AV = '<span class="av"><svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.8" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg></span>';
+  const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M19 11a7 7 0 0 1-14 0M12 18v3"/></svg>';
+  const BOOK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/></svg>';
+  const LOOK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+  let busy = false;
+  const askAbout = (q) => { setTab("chat"); input.value = q; input.dispatchEvent(new Event("input")); input.focus(); };
+  input.addEventListener("input", () => { send.disabled = busy || !input.value.trim();
+    input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 100) + "px"; });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } });
+  send.onclick = () => ask();
+  const toBottom = () => { chatScroll.scrollTop = chatScroll.scrollHeight; };
+
+  function tier(cls, icon, title) { const t = el("div", "tier " + cls), h = el("div", "tier-h"); h.innerHTML = icon; h.append(title); t.append(h); return t; }
+  function renderAnswer(box, d) {
+    if (d.status === "answered") {
+      const t = tier("speaker", MIC, "Theo diễn giả"); t.append(el("p", "", d.answer));
+      for (const c of d.cites || []) {
+        const b = el("button", "cite"), meta = el("span", "meta");
+        meta.append(el("span", "tm", c.time)); if (c.talk) meta.append(el("span", "tk", c.talk)); meta.append(el("span", "go", "Xem ↗"));
+        b.append(meta, el("span", "qt", c.vi || c.en));
+        if (c.en && c.vi) b.append(el("span", "orig", c.en));
+        b.onclick = () => jumpTo(d.date, c.time);
+        t.append(b);
+      }
+      if (d.asr_note) t.append(el("span", "note", "⚠ " + d.asr_note));
+      for (const w of d.warnings || []) t.append(el("span", "note", "⚠ " + w));
+      box.append(t);
+    } else if (d.status === "refused") {
+      const t = tier("none", LOOK, "Ngoài phạm vi hội nghị"); t.append(el("p", "", d.answer)); box.append(t);
+    } else if (d.status === "error") {
+      const t = tier("error", "", ""); t.append(el("p", "", d.answer)); box.append(t);
+    } else {
+      const t = tier("none", LOOK, "Chưa có trong bài nói"); t.append(el("p", "", d.answer)); box.append(t);
+    }
+    if (d.general && d.status !== "refused") {
+      const g = tier("general", BOOK, "Giải thích chung"); g.append(el("p", "", d.general));
+      const src = el("div", "src"); src.append(el("b", "", "Nguồn: "), "kiến thức chung do AI viết, không phải lời diễn giả."); g.append(src);
+      box.append(g);
+    }
+  }
+
+  async function ask(text) {
+    const q = (text ?? input.value).trim(); if (!q || busy) return;
+    busy = true; input.value = ""; input.dispatchEvent(new Event("input"));
+    const qq = el("div", "q"); qq.append(el("div", "bubble", q)); msgs.append(qq, el("div", "q-time", clock()));
+    const a = el("div", "a"), who = el("div", "who"); who.innerHTML = AV + "Trợ lý V2T"; a.append(who);
+    const typing = el("div", "typing"); typing.innerHTML = "<i></i><i></i><i></i>"; a.append(typing);
+    msgs.append(a); toBottom();
+    try {
+      const r = await fetch(API + "/api/ask", { method: "POST", headers: { "Content-Type": "application/json", ...authHeaders() },
+                                                 body: JSON.stringify({ question: q, lang: "vi", date: pastDate, at: pastAt }) });
+      typing.remove();
+      if (r.status === 401) {
+        const t = tier("none", LOOK, "Cần mã đọc"); t.append(el("p", "", "Ban tổ chức yêu cầu mã để hỏi AI về nội dung hội nghị."));
+        codeBox(t, () => { a.remove(); qq.nextSibling?.remove(); qq.remove(); busy = false; ask(q); }); a.append(t);
+      } else if (!r.ok) {
+        const d = await r.json().catch(() => ({}));
+        renderAnswer(a, { status: "error", answer: typeof d.detail === "string" ? d.detail : "Chưa gửi được câu hỏi, thử lại sau ít giây." });
+      } else {
+        const d = await r.json();
+        if (d.upto) who.append(el("span", "meta", "đã nghe tới " + d.upto.slice(0, 5)));
+        renderAnswer(a, d);
+      }
+    } catch {
+      typing.remove(); renderAnswer(a, { status: "error", answer: "Mất kết nối, thử lại sau ít giây." });
+    } finally {
+      busy = false; input.dispatchEvent(new Event("input")); toBottom();
+      if (tab !== "chat") document.querySelectorAll("[data-badge]").forEach((b) => b.hidden = false);
+    }
+  }
+
+  fitLayout();  // last: opening a side tab may load the summary, which needs everything above
+})();
+</script>
+</body>
+</html>

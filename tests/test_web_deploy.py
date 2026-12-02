@@ -93,7 +93,10 @@ def test_cors_allows_only_listed_site(tmp_path):
 def test_qr_and_display_url_use_public_address(tmp_path):
     c, _ = _client(tmp_path)
     with c:
-        assert c.get("/api/display-url").json()["url"] == "https://v2t-demo.vercel.app/"
+        d = c.get("/api/display-url").json()
+        # the QR code opens the attendee page; the projector page stays at the root
+        assert d["url"] == "https://v2t-demo.vercel.app/live" and d["display"] == "https://v2t-demo.vercel.app/"
+        assert c.get("/live").status_code == 200
 
 
 def test_browser_microphone_reaches_pipeline(tmp_path):
@@ -149,8 +152,8 @@ def test_local_mode_still_refuses_remote_microphone(tmp_path):
 def test_pin_is_public_only_when_asked(tmp_path, monkeypatch):
     c, _ = _client(tmp_path)
     with c:
-        assert c.get("/api/public-info").json() == {"control_pin": ""}
+        assert c.get("/api/public-info").json()["control_pin"] == ""
     monkeypatch.setenv("SHOW_CONTROL_PIN", "1")
     c, _ = _client(tmp_path)
     with c:
-        assert c.get("/api/public-info").json() == {"control_pin": PIN}
+        assert c.get("/api/public-info").json()["control_pin"] == PIN

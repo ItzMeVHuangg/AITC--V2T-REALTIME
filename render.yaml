@@ -45,3 +45,9 @@ services:
         value: openai
       - key: MEETING_TOPIC
         value: Neurosurgery and neurology medical meeting (brain, spine, epilepsy, stroke) for Vietnamese doctors
+      - key: TZ                   # times in transcripts, quotes and meeting records: Vietnam time (server runs in UTC)
+        value: Asia/Ho_Chi_Minh
+      - key: MEETING_TITLE        # optional: name shown on the attendee page (/live), e.g. the symposium title
+        sync: false
+      - key: QA_DAILY_LIMIT       # "Hỏi AI": most questions answered per day for everyone (cost ceiling, ~200 VND each)
+        value: "3000"

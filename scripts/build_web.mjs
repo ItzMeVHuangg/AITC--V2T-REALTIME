@@ -1,4 +1,4 @@
-// Builds the static site for Vercel: the display page (/), the control page (/control)
+// Builds the static site for Vercel: the display page (/), the attendee page (/live), the control page (/control)
 // and config.js, which tells both pages where the realtime server (Render) is.
 // Vercel cannot run the realtime server itself: it needs a long-lived WebSocket and a background pipeline.
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -14,6 +14,6 @@ if (!/^https:\/\/[^/\s'"]+$/.test(api)) {
 }
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
-for (const page of ["index.html", "control.html"]) cpSync(join(root, "v2t", "static", page), join(out, page));
+for (const page of ["index.html", "control.html", "live.html"]) cpSync(join(root, "v2t", "static", page), join(out, page));
 writeFileSync(join(out, "config.js"), `window.V2T_API = ${JSON.stringify(api)};\n`);
 console.log(`Built ${out} → server ${api}`);

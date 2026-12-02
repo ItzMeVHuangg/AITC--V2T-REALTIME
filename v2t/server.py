@@ -31,6 +31,7 @@ from .config import ENV_FILE, MODEL_ATTR, MODES, ROOT, provider_model, update_en
 from .credits import PROVIDERS, CreditTracker
 from .hub import Hub
 from .pipeline import Pipeline
+from .qa import MAX_QUESTION_CHARS, QA
 from .terms_import import MAX_TEXT_CHARS, add_terms, extract_terms, glossary_rows, normalise_result
 
 log = logging.getLogger(__name__)
@@ -95,6 +96,14 @@ class TermsAddIn(BaseModel):
     terms: list[TermIn] = Field(default_factory=list, max_length=200)
     names: list[str] = Field(default_factory=list, max_length=100)
     source: str = Field(default="", max_length=80)
+
+
+class AskIn(BaseModel):
+    """A question from an attendee. date / at: answer as of that moment of that day (trying it on a past meeting)."""
+    question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
+    lang: Literal["vi", "en"] = "vi"
+    date: str = Field(default="", max_length=10)
+    at: str = Field(default="", max_length=8)
 
 
 IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
@@ -168,6 +177,10 @@ def create_app(pipeline_factory, port: int, control_pin: str | None = None,
     hub = Hub()
     state: dict = {}
     failed_pins = _Attempts(limit=10, window_s=600)
+    # Questions to the assistant cost money: a few per minute per person, and a ceiling per day for everyone.
+    ask_minute, ask_hour = _Attempts(limit=8, window_s=60), _Attempts(limit=60, window_s=3600)
+    ask_day_limit = int(os.getenv("QA_DAILY_LIMIT", "3000") or 3000)
+    ask_day: dict = {"date": "", "count": 0}
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -185,7 +198,7 @@ def create_app(pipeline_factory, port: int, control_pin: str | None = None,
     app = FastAPI(title="V2T-REALTIME", lifespan=lifespan)
     if allowed_origins:
         app.add_middleware(CORSMiddleware, allow_origins=allowed_origins, allow_methods=["GET", "POST"],
-                           allow_headers=["Content-Type", "X-Control-Pin"], max_age=600)
+                           allow_headers=["Content-Type", "X-Control-Pin", "X-Reader-Code"], max_age=600)
 
     def client_key(conn) -> str:
         # Behind a web host's proxy, the proxy appends the real address as the LAST X-Forwarded-For entry
@@ -209,6 +222,10 @@ def create_app(pipeline_factory, port: int, control_pin: str | None = None,
     def display_url() -> str:
         return public_url or f"http://{lan_ip()}:{port}/"
 
+    def attendee_url() -> str:
+        """Page for each attendee's phone or laptop (translation + summary + questions): what the QR code opens."""
+        return display_url().rstrip("/") + "/live"
+
     def data_dir() -> Path:
         settings = getattr(state.get("pipeline"), "settings", None)
         d = getattr(settings, "transcripts_dir", None) or ROOT / "transcripts"
@@ -230,6 +247,10 @@ def create_app(pipeline_factory, port: int, control_pin: str | None = None,
     @app.get("/")
     async def display() -> FileResponse:
         return FileResponse(STATIC / "index.html")
+
+    @app.get("/live")
+    async def attendee_page() -> FileResponse:
+        return FileResponse(STATIC / "live.html")
 
     @app.get("/control")
     async def control(request: Request) -> FileResponse:
@@ -441,16 +462,82 @@ def create_app(pipeline_factory, port: int, control_pin: str | None = None,
     @app.get("/api/public-info")
     async def public_info() -> dict:
         """What every visitor may see. control_pin only when SHOW_CONTROL_PIN is on (prototype review)."""
-        return {"control_pin": control_pin if show_pin else ""}
+        return {"control_pin": control_pin if show_pin else "",
+                "meeting_title": os.getenv("MEETING_TITLE", "").strip()[:200]}
+
+    # ---- questions from attendees, answered from what has been said (Hỏi AI) ----
+
+    def qa() -> QA:
+        if "qa" not in state:
+            state["qa"] = QA(state["pipeline"].settings, model=os.getenv("QA_MODEL", "").strip())
+        return state["qa"]
+
+    def require_reader(request: Request) -> None:
+        """Answers and summaries quote the whole day: same rule as the meeting records when a reader code is set."""
+        if not reader_code:
+            return
+        given = request.headers.get("x-reader-code") or request.cookies.get("v2t_reader", "")
+        if failed_pins.blocked(client_key(request)):
+            raise HTTPException(429, "Sai mã quá nhiều lần. Thử lại sau 10 phút.")
+        if not hmac.compare_digest(given.encode(), reader_code.encode()):
+            if given:
+                failed_pins.add(client_key(request))
+            raise HTTPException(401, "Cần mã đọc do ban tổ chức gửi")
+
+    @app.get("/api/summary")
+    async def summary(request: Request, date: str = "") -> dict:
+        """The day's summary (overview, key points, one part per talk) once the meeting record has been made."""
+        require_reader(request)
+        date = date or datetime.now().strftime("%Y-%m-%d")
+        if not DATE_RE.match(date):
+            raise HTTPException(400, "Date must look like 2026-11-23")
+        path = data_dir() / f"brief_{date}.json"
+        try:
+            d = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        except (ValueError, OSError):
+            d = {}
+        keep = ("title", "overview", "takeaways", "sections")
+        return {"ready": bool(d.get("sections") or d.get("overview")), "date": date, **{k: d.get(k) for k in keep if k in d}}
+
+    @app.post("/api/ask")
+    async def ask(body: AskIn, request: Request) -> dict:
+        if os.getenv("QA_ENABLED", "1").strip().lower() in ("0", "false", "no", "off"):
+            raise HTTPException(503, "Hỏi AI đang tắt")
+        require_reader(request)
+        key = client_key(request)
+        if ask_minute.blocked(key) or ask_hour.blocked(key):
+            raise HTTPException(429, "Bạn hỏi nhanh quá, chờ một chút rồi hỏi tiếp.")
+        today = datetime.now().strftime("%Y-%m-%d")
+        if ask_day["date"] != today:
+            ask_day.update(date=today, count=0)
+        if ask_day["count"] >= ask_day_limit:
+            raise HTTPException(429, "Hôm nay đã hết lượt hỏi AI.")
+        ask_minute.add(key)
+        ask_hour.add(key)
+        ask_day["count"] += 1
+        try:
+            answer = await qa().ask(body.question, body.lang, body.date, body.at)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        log.info("Question answered (%s, %d ms, $%.4f)", answer.status, answer.latency_ms, answer.cost_usd)
+        return answer.to_dict()
+
+    @app.get("/api/ask/stats")
+    async def ask_stats(request: Request) -> dict:
+        """For the operator: how many questions and what they cost since the server started."""
+        require_control(request)
+        q = state.get("qa")
+        return {"asked": q.asked if q else 0, "cost_usd": round(q.cost_usd, 4) if q else 0.0,
+                "today": ask_day["count"], "daily_limit": ask_day_limit}
 
     @app.get("/api/display-url")
     async def get_display_url() -> dict:
-        return {"url": display_url(), "public": bool(public_url)}
+        return {"url": attendee_url(), "display": display_url(), "public": bool(public_url)}
 
     @app.get("/api/qr.svg")
     async def qr() -> Response:
         buf = io.BytesIO()
-        segno.make(display_url(), error="m").save(buf, kind="svg", scale=8, border=2, dark="#000", light="#fff")
+        segno.make(attendee_url(), error="m").save(buf, kind="svg", scale=8, border=2, dark="#000", light="#fff")
         return Response(buf.getvalue(), media_type="image/svg+xml")
 
     @app.get("/api/export/transcript")

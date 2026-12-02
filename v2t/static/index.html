@@ -146,6 +146,23 @@
   .pin-note { background: var(--accent-soft); color: var(--accent); border-radius: 6px; padding: 2px 8px; font-weight: 600; }
   .pin-note b { font-weight: 800; letter-spacing: .08em; }
 
+  /* QR code for the audience: one button in the top bar opens a large code that people scan from their seats */
+  .qr-btn { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .qr-btn:hover { background: var(--accent-deep); border-color: var(--accent-deep); color: var(--accent-ink); }
+  #qrLayer { position: fixed; inset: 0; z-index: 20; background: rgba(11,19,36,.72); display: grid; place-items: center; padding: 3vh 3vw; }
+  #qrLayer[hidden] { display: none; }
+  .qr-card { background: var(--paper); color: var(--text); border-radius: 28px; padding: clamp(22px, 4vh, 44px) clamp(22px, 4vw, 56px);
+             box-shadow: var(--shadow-lg); text-align: center; max-width: min(92vw, 900px); position: relative; }
+  .qr-card h2 { margin: 0 0 6px; font-size: clamp(1.4rem, 3.6vh, 2.6rem); letter-spacing: -.02em; }
+  .qr-card p { margin: 0; color: var(--muted); font-size: clamp(.95rem, 2.2vh, 1.4rem); }
+  .qr-card .code { background: #fff; border-radius: 20px; padding: 14px; margin: clamp(14px, 3vh, 28px) auto; width: min(62vh, 70vw); aspect-ratio: 1; }
+  .qr-card .code img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+  .qr-card .url { font-weight: 700; font-size: clamp(1rem, 2.6vh, 1.6rem); color: var(--accent); word-break: break-all; }
+  .qr-close { position: absolute; top: 20px; right: 20px; width: 40px; height: 40px; padding: 0; border-radius: 50%; border: 1px solid var(--line);
+              background: var(--paper); cursor: pointer; color: var(--muted); display: grid; place-items: center; }
+  .qr-close svg { width: 18px; height: 18px; display: block; }
+  .qr-close:hover { border-color: var(--accent); color: var(--accent); }
+
   @media (max-width: 1000px) { .titles small, .vsep { display: none; } }
   @media (max-width: 760px) {
     :root { --vi-size: 1.4rem; }
@@ -174,12 +191,12 @@
     <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg></div>
     <div class="titles"><strong id="heading">Bản dịch trực tiếp</strong><small id="tagline">Phiên dịch y khoa bằng AI · V2T</small></div>
   </div>
-  <span class="spacer s1"></span>
-  <span id="dir" class="pair" aria-live="polite"></span>
-  <span id="demo" class="badge" title="Bản trình diễn: nội dung và bản dịch được chuẩn bị trước">DEMO</span>
-  <span class="status"><span class="dot" id="dot"></span><span id="state">Đang kết nối…</span></span>
   <span class="spacer"></span>
   <div class="tools">
+    <button class="icon-btn qr-btn" id="qrBtn" title="Hiện mã QR cho người xem quét" aria-label="Hiện mã QR cho người xem quét">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg>
+      <span class="hide-sm" id="qrLabel">Mã QR</span>
+    </button>
     <button class="icon-btn hide-sm" id="smaller" title="Chữ nhỏ hơn" aria-label="Chữ nhỏ hơn">A−</button>
     <button class="icon-btn hide-sm" id="bigger" title="Chữ lớn hơn" aria-label="Chữ lớn hơn">A+</button>
     <button class="icon-btn" id="theme" title="Đổi nền sáng/tối" aria-label="Đổi nền sáng/tối">
@@ -201,9 +218,18 @@
 </main>
 <button id="jump">↓ Mới nhất</button>
 
+<div id="qrLayer" hidden role="dialog" aria-modal="true" aria-labelledby="qrTitle">
+  <div class="qr-card">
+    <button class="qr-close" id="qrClose" aria-label="Đóng"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h2 id="qrTitle">Quét mã để xem trên điện thoại</h2>
+    <p id="qrSub">Bản dịch trực tiếp, tóm tắt từng bài và hỏi AI về nội dung</p>
+    <div class="code"><img id="qrImg" alt="Mã QR"></div>
+    <div class="url" id="qrUrl"></div>
+  </div>
+</div>
+
 <footer>
   <span id="footnote">Bản dịch tự động bằng AI. Có thể có sai sót — đối chiếu với bản gốc bên dưới mỗi đoạn.</span>
-  <a id="footBrief" target="_blank" rel="noopener">Biên bản các buổi họp →</a>
   <span id="pinNote" class="pin-note" hidden></span>
 </footer>
 
@@ -235,7 +261,8 @@
       footBilingual: "Bản dịch tự động bằng AI. Có thể có sai sót — đối chiếu với tiếng Anh bên dưới mỗi đoạn.",
       footOnly: "Bản dịch tự động bằng AI. Có thể có sai sót.",
       checkTerm: "Kiểm tra thuật ngữ: ", notTranslated: "Chưa dịch được ({e}) — hiển thị bản gốc",
-      footBrief: "Biên bản các buổi họp →",
+      qr: "Mã QR", qrTitle: "Quét mã để xem trên điện thoại", qrSub: "Bản dịch trực tiếp, tóm tắt từng bài và hỏi AI về nội dung",
+      qrBtn: "Hiện mã QR cho người xem quét",
       pinNote: "Bản thử nghiệm · trang Điều khiển (góc trên trái), mã PIN: ",
     },
     "vi-en": {
@@ -252,7 +279,8 @@
       footBilingual: "Automatic AI translation. It may contain errors — compare with the Vietnamese under each paragraph.",
       footOnly: "Automatic AI translation. It may contain errors.",
       checkTerm: "Check term: ", notTranslated: "Not translated ({e}) — showing the original",
-      footBrief: "Meeting records →",
+      qr: "QR code", qrTitle: "Scan to follow on your phone", qrSub: "Live translation, talk summaries and questions to the AI",
+      qrBtn: "Show the QR code for the audience",
       pinNote: "Prototype · Control page (top left), PIN: ",
     },
   };
@@ -263,18 +291,11 @@
     uiMode = mode;
     document.documentElement.lang = ui("lang");
     document.title = ui("heading") + " · V2T";
-    for (const id of ["heading", "tagline", "jump", "footBrief"]) {
+    for (const id of ["heading", "tagline", "jump", "qrTitle", "qrSub"]) {
       $(id).textContent = ui(id);
     }
-    // Source language → translation, e.g. [EN] Tiếng Anh → [VI] Tiếng Việt
-    const [src, dst] = [ui("src"), ui("dst")];
-    $("dir").innerHTML = '<span class="lang"><b class="mk src"></b><span class="name"></span></span>'
-      + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
-      + '<span class="lang"><b class="mk"></b><span class="name"></span></span>';
-    const parts = $("dir").querySelectorAll(".mk, .name");
-    [src[0], src[1], dst[0], dst[1]].forEach((t, i) => { parts[i].textContent = t; });
-    $("dir").title = ui("pairTitle");
     $("ctrlLabel").textContent = ui("ctrl"); $("ctrlLink").title = ui("ctrlTitle");
+    $("qrLabel").textContent = ui("qr"); $("qrBtn").title = ui("qrBtn"); $("qrBtn").setAttribute("aria-label", ui("qrBtn"));
     showPinNote();
     $("smaller").title = ui("smaller"); $("bigger").title = ui("bigger"); $("theme").title = ui("theme");
     $("emptyHint").textContent = ui("emptyHint");
@@ -442,7 +463,6 @@
   }
 
   function setStatus(st) {
-    $("demo").style.display = st.demo ? "inline-block" : "none";
     if (st.display_style && st.display_style !== layout) { layout = st.display_style; rerender(); }
     if (st.mode && st.mode !== uiMode) applyUiMode(st.mode);
     $("emptyText").textContent = {
@@ -450,16 +470,6 @@
     }[st.phase] || ui("emptyReady");
     document.body.classList.toggle("hide-en", st.show_english === false);
     $("footnote").textContent = st.show_english === false ? ui("footOnly") : ui("footBilingual");
-    const dot = $("dot"), label = $("state");
-    dot.className = "dot";
-    if (st.paused) { dot.classList.add("warn"); label.textContent = ui("paused"); return; }
-    switch (st.asr_state) {
-      case "connected": dot.classList.add("ok"); label.textContent = ui("live"); break;
-      case "connecting": case "reconnecting": case "starting":
-        dot.classList.add("warn"); label.textContent = ui("reconnecting"); break;
-      case "paused": dot.classList.add("warn"); label.textContent = ui("paused"); break;
-      default: dot.classList.add("bad"); label.textContent = ui("asrLost");
-    }
   }
 
   function handle(msg) {
@@ -504,7 +514,17 @@
   }
   fetch(API + "/api/public-info").then((r) => r.json()).then((d) => { controlPin = d.control_pin || ""; showPinNote(); }).catch(() => {});
 
-  $("footBrief").href = (API || "") + "/brief";
+  // ---- QR code for the audience (opens the attendee page: translation, summary, questions) ----
+  function openQr() {
+    $("qrImg").src = (API || "") + "/api/qr.svg?t=" + Date.now();
+    fetch((API || "") + "/api/display-url").then((r) => r.json()).then((d) => { $("qrUrl").textContent = d.url || ""; }).catch(() => {});
+    $("qrLayer").hidden = false;
+  }
+  const closeQr = () => { $("qrLayer").hidden = true; };
+  $("qrBtn").onclick = openQr;
+  $("qrClose").onclick = closeQr;
+  $("qrLayer").onclick = (e) => { if (e.target === $("qrLayer")) closeQr(); };
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeQr(); });
   applyUiMode("en-vi");
 
   // ---- WebSocket with automatic reconnect ----
@@ -514,7 +534,6 @@
     ws.onopen = () => { delay = 500; };
     ws.onmessage = (e) => { try { handle(JSON.parse(e.data)); } catch (err) { console.error(err); } };
     ws.onclose = () => {
-      $("dot").className = "dot bad"; $("state").textContent = ui("serverLost");
       setTimeout(connect, delay); delay = Math.min(delay * 2, 5000);
     };
   }
