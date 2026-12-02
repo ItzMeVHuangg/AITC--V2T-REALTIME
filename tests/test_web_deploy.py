@@ -157,3 +157,21 @@ def test_pin_is_public_only_when_asked(tmp_path, monkeypatch):
     c, _ = _client(tmp_path)
     with c:
         assert c.get("/api/public-info").json()["control_pin"] == PIN
+
+
+def test_qr_uses_the_web_address_when_public_url_is_not_set(tmp_path):
+    def factory(hub):
+        return FakePipeline(hub, tmp_path)
+
+    import v2t.server as server_mod
+    c = TestClient(server_mod.create_app(factory, 8000, control_pin=PIN, allowed_origins=[], public_url=""))
+    with c:
+        # a web host (Render): the address people opened, https behind the proxy
+        d = c.get("/api/display-url", headers={"Host": "v2t-realtime.onrender.com", "X-Forwarded-Proto": "https"}).json()
+        assert d == {"url": "https://v2t-realtime.onrender.com/live", "display": "https://v2t-realtime.onrender.com/",
+                     "public": True}
+        # another device on the same Wi-Fi: its LAN address, not reachable from 4G
+        d = c.get("/api/display-url", headers={"Host": "192.168.1.20:8000"}).json()
+        assert d["url"] == "http://192.168.1.20:8000/live" and d["public"] is False
+        # the laptop itself: never localhost in the QR code
+        assert "localhost" not in c.get("/api/display-url", headers={"Host": "localhost:8000"}).json()["url"]

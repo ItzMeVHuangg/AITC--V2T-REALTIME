@@ -8,6 +8,7 @@ import binascii
 import hmac
 import html
 import io
+import ipaddress
 import json
 import logging
 import os
@@ -219,12 +220,29 @@ def create_app(pipeline_factory, port: int, control_pin: str | None = None,
         else:
             require_local(request)
 
-    def display_url() -> str:
-        return public_url or f"http://{lan_ip()}:{port}/"
+    def site_address(request: Request | None) -> tuple[str, bool]:
+        """(address of this site, reachable from any network?). PUBLIC_URL when set. Otherwise the address the
+        request came to (a web host such as Render), except from this computer itself, where phones need the LAN
+        address instead of localhost."""
+        if public_url:
+            return public_url, True
+        host = request.headers.get("host", "") if request is not None else ""
+        name = urlsplit(f"http://{host}").hostname or ""
+        if host and name not in LOCAL_HOSTS:
+            proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip().lower()
+            try:
+                private = ipaddress.ip_address(name).is_private
+            except ValueError:
+                private = False  # a domain name
+            return f"{proto if proto in ('http', 'https') else 'http'}://{host}/", not private
+        return f"http://{lan_ip()}:{port}/", False
 
-    def attendee_url() -> str:
+    def display_url(request: Request | None = None) -> str:
+        return site_address(request)[0]
+
+    def attendee_url(request: Request | None = None) -> str:
         """Page for each attendee's phone or laptop (translation + summary + questions): what the QR code opens."""
-        return display_url().rstrip("/") + "/live"
+        return display_url(request).rstrip("/") + "/live"
 
     def data_dir() -> Path:
         settings = getattr(state.get("pipeline"), "settings", None)
@@ -531,13 +549,13 @@ def create_app(pipeline_factory, port: int, control_pin: str | None = None,
                 "today": ask_day["count"], "daily_limit": ask_day_limit}
 
     @app.get("/api/display-url")
-    async def get_display_url() -> dict:
-        return {"url": attendee_url(), "display": display_url(), "public": bool(public_url)}
+    async def get_display_url(request: Request) -> dict:
+        return {"url": attendee_url(request), "display": display_url(request), "public": site_address(request)[1]}
 
     @app.get("/api/qr.svg")
-    async def qr() -> Response:
+    async def qr(request: Request) -> Response:
         buf = io.BytesIO()
-        segno.make(attendee_url(), error="m").save(buf, kind="svg", scale=8, border=2, dark="#000", light="#fff")
+        segno.make(attendee_url(request), error="m").save(buf, kind="svg", scale=8, border=2, dark="#000", light="#fff")
         return Response(buf.getvalue(), media_type="image/svg+xml")
 
     @app.get("/api/export/transcript")
